@@ -351,6 +351,7 @@ export function SettingsView({ data, today, persisted, enabledMedia, onToggleMed
       )}
       <section className="card">
         <h2>このアプリについて</h2>
+        <p>アクセス数を数えるため、Cloudflare Web Analytics を使っています。Cookieは使わず、入力したデータは送りません。</p>
         <dl className="rows">
           <div className="row">
             <dt>バージョン</dt>

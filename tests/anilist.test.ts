@@ -58,3 +58,13 @@ test("AniListの題名を題名と期・編に分ける（v1.1.0）", () => {
   assert.deepEqual(splitPartLabel("架空の物語"), { title: "架空の物語", part: "" });
   assert.deepEqual(splitPartLabel("第2期"), { title: "第2期", part: "" });
 });
+
+test("「〜編」はシリーズ（TV・ONA）のときだけ期に分け、映画・マンガなどは題名のまま（v1.2.2）", () => {
+  assert.deepEqual(splitPartLabel("架空の物語 港町編", "TV"), { title: "架空の物語", part: "港町編" });
+  assert.deepEqual(splitPartLabel("架空の物語 港町編", "ONA"), { title: "架空の物語", part: "港町編" });
+  assert.deepEqual(splitPartLabel("架空の物語 港町編", "MOVIE"), { title: "架空の物語 港町編", part: "" });
+  assert.deepEqual(splitPartLabel("架空の物語 港町編", "MANGA"), { title: "架空の物語 港町編", part: "" });
+  assert.deepEqual(splitPartLabel("架空の物語 港町編", null), { title: "架空の物語 港町編", part: "" });
+  // 「第2期」などは形式に関係なく分ける
+  assert.deepEqual(splitPartLabel("架空の物語 第2期", "MOVIE"), { title: "架空の物語", part: "第2期" });
+});

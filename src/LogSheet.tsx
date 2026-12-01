@@ -47,7 +47,8 @@ export function LogSheet({ work, logs, log, today, newKind, onClose, onSave, onD
   const [photoBusy, setPhotoBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const photoInput = useRef<HTMLInputElement>(null);
-  const showPosition = kind === "episode" || kind === "volume";
+  // 週刊誌で読み終えた記録には「何巻」が要らない（話数・巻は数えない。v1.2.2）
+  const showPosition = (kind === "episode" || kind === "volume") && !(!isProgress && via === "weekly");
 
   /** 場所のボタン（映画館・配信・テレビ）を押したら、視聴手段もそれに合わせる */
   const onPlace = (p: string) => {

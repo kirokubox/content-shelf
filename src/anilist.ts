@@ -206,15 +206,18 @@ export function applyAnilist(work: Work, m: AnilistMedia, checkedAt: string): Wo
 /**
  * AniListの題名を「題名」と「期・編」に分ける（v1.1.0。本人 2026-11-25「題名やシーズンや期などを自動入力したい」「期を題名から分ける」）。
  * 末尾の「第2期」「第二期」「第3シーズン」「Season 2」「2nd Season」「Part 2」「◯◯編」を期として外す。分けられなければ期は空。
+ * 「◯◯編」は、続けて放送・配信するシリーズ（TV・TV_SHORT・ONA）のときだけ外す。映画・小説・マンガなどは、
+ * 題名そのものが「〜編」で終わる単発の作品が多いので題名のまま（v1.2.2。11/25のレビューで見つけた点）。
  */
-export function splitPartLabel(title: string): { title: string; part: string } {
+const ARC_SPLIT_FORMATS = new Set(["TV", "TV_SHORT", "ONA"]);
+export function splitPartLabel(title: string, format: string | null = "TV"): { title: string; part: string } {
   const t = title.trim();
   const patterns = [
     /^(.+?)[\s　]*[（(]?(第[0-9０-９一二三四五六七八九十]+(?:期|シーズン|部|クール|章))[）)]?$/,
     /^(.+?)[\s　]+((?:Season|SEASON|season)\s*[0-9]+)$/,
     /^(.+?)[\s　]+([0-9]+(?:st|nd|rd|th)\s+(?:Season|SEASON|season))$/,
     /^(.+?)[\s　]+((?:Part|PART|part)\s*[0-9]+)$/,
-    /^(.+?)[\s　]+(\S+編)$/,
+    ...(format !== null && ARC_SPLIT_FORMATS.has(format) ? [/^(.+?)[\s　]+(\S+編)$/] : []),
   ];
   for (const re of patterns) {
     const m = re.exec(t);

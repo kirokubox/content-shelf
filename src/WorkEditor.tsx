@@ -331,7 +331,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
   const applyPick = (m: AnilistMedia) => {
     // 新しく登録するときは、検索のために打った文字ではなく AniList の題名にし、期・編を分けて入れる（v1.1.0）。
     // 登録済みの作品をつなぎ直すときは、手で直した題名・期を変えない（空のときだけ入れる）
-    const split = splitPartLabel(m.title);
+    const split = splitPartLabel(m.title, m.format);
     const isNew = !work;
     if (m.authors.length > 0) setPeople((cur) => (cur.length > 0 ? cur : m.authors));
     setW((cur) => ({

@@ -1,5 +1,5 @@
 // 集計：作品数と回数・話数を混同しない（仕様181 §4.5）
-import { PROGRESS_KIND } from "./constants.js";
+import { LOG_VIA_LABEL, PROGRESS_KIND } from "./constants.js";
 import { exportRange } from "./exportRange.js";
 import type { DataSet, Log, Medium } from "./types.js";
 import { MEDIA } from "./types.js";
@@ -100,6 +100,51 @@ export interface MonthSummary {
   completed: number;
   /** 星が4以上の作品（星の高い順、同じなら記録した日の順。最大6） */
   topRated: MonthWork[];
+  /** 中身を眺める用（v1.3.0）：作品ごとの感想の最初の一言、記録の写真（新しい順）、どこで（場所・視聴手段）の割合 */
+  extras: PeriodExtras;
+}
+
+export interface PeriodExtras {
+  /** 作品id → その期間でいちばん星が高い記録の、感想の最初の1行（無ければ入らない） */
+  notes: Map<string, string>;
+  /** 記録の写真（新しい記録から。最大 PHOTO_WALL_LIMIT 枚） */
+  photos: Array<{ photoId: string; workId: string }>;
+  /** どこで：記録の場所、無ければ視聴手段。多い順 */
+  places: Array<{ label: string; count: number }>;
+}
+
+export const PHOTO_WALL_LIMIT = 30;
+
+/** 感想の最初の1行（空行を飛ばし、40字まで） */
+export function firstLine(note: string): string {
+  const line = note.split(/\r?\n/).map((x) => x.trim()).find((x) => x !== "") ?? "";
+  return line.length > 40 ? `${line.slice(0, 40)}…` : line;
+}
+
+/** 期間の記録から、感想・写真・どこでを集める（入力は増やさない。もう記録されている中身だけ） */
+export function periodExtras(logs: readonly Log[]): PeriodExtras {
+  const best = new Map<string, Log>();
+  for (const l of logs) {
+    if (!l.note.trim()) continue;
+    const cur = best.get(l.workId);
+    if (!cur || (l.rating ?? 0) > (cur.rating ?? 0) || ((l.rating ?? 0) === (cur.rating ?? 0) && l.date > cur.date)) best.set(l.workId, l);
+  }
+  const notes = new Map<string, string>();
+  for (const [id, l] of best) notes.set(id, firstLine(l.note));
+  const photos: PeriodExtras["photos"] = [];
+  for (const l of [...logs].sort((a, b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt))) {
+    for (const photoId of l.photoIds ?? []) {
+      if (photos.length >= PHOTO_WALL_LIMIT) break;
+      photos.push({ photoId, workId: l.workId });
+    }
+  }
+  const counts = new Map<string, number>();
+  for (const l of logs) {
+    const label = l.place.trim() || (l.via ? LOG_VIA_LABEL[l.via] : "");
+    if (label) counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  const places = [...counts].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  return { notes, photos, places };
 }
 
 export const TOP_RATED_MIN = 4;
@@ -110,9 +155,11 @@ export function monthSummary(data: DataSet, month: string): MonthSummary {
   const { logs, mediumOf } = liveLogs(data);
   const map = new Map<string, MonthWork>();
   let totalLogs = 0;
+  const inPeriod: Log[] = [];
   for (const l of logs) {
     if (l.date.slice(0, 7) !== month || l.datePrecision === "year") continue;
     totalLogs += 1;
+    inPeriod.push(l);
     const cur = map.get(l.workId);
     if (!cur) {
       map.set(l.workId, { workId: l.workId, medium: mediumOf.get(l.workId)!, count: 1, rating: l.rating, firstDate: l.date });
@@ -132,7 +179,7 @@ export function monthSummary(data: DataSet, month: string): MonthSummary {
     .filter((w) => w.rating !== null && w.rating >= TOP_RATED_MIN)
     .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || a.firstDate.localeCompare(b.firstDate))
     .slice(0, TOP_RATED_LIMIT);
-  return { month, works, byMedium, totalLogs, completed, topRated };
+  return { month, works, byMedium, totalLogs, completed, topRated, extras: periodExtras(inPeriod) };
 }
 
 /** 月を n か月ずらす（YYYY-MM） */
@@ -158,9 +205,11 @@ export function yearSummary(data: DataSet, year: string): YearSummary {
   const map = new Map<string, MonthWork>();
   const months = Array.from({ length: 12 }, () => 0);
   let totalLogs = 0;
+  const inPeriod: Log[] = [];
   for (const l of logs) {
     if (l.datePrecision === "unknown" || l.date.slice(0, 4) !== year) continue;
     totalLogs += 1;
+    inPeriod.push(l);
     if (l.datePrecision !== "year") months[Number(l.date.slice(5, 7)) - 1] += 1;
     const cur = map.get(l.workId);
     if (!cur) {
@@ -182,7 +231,7 @@ export function yearSummary(data: DataSet, year: string): YearSummary {
   const max = Math.max(...months);
   const index = months.indexOf(max);
   const busiestMonth = max > 0 ? { month: `${year}-${String(index + 1).padStart(2, "0")}`, count: max } : null;
-  return { year, works, byMedium, totalLogs, completed, topRated, busiestMonth };
+  return { year, works, byMedium, totalLogs, completed, topRated, busiestMonth, extras: periodExtras(inPeriod) };
 }
 
 export function recordedYears(data: DataSet): string[] {

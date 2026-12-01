@@ -741,3 +741,12 @@ select.text-input { padding: 0 var(--kb-space-2); }
 .card .info-head { margin: 0 0 var(--kb-space-2); color: var(--kb-text-2); font-size: var(--kb-fs-s); font-weight: 700; }
 .info-block .sub-actions { margin-top: var(--kb-space-3); }
 .info-block .chip-block + .chip-block { margin-top: var(--kb-space-3); }
+
+/* 集計の中身を眺める節（v1.3.0） */
+.month-top-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; text-align: left; }
+.month-top-note { color: var(--muted, #6b7280); font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place-bar { display: flex; height: 14px; border-radius: 7px; overflow: hidden; margin-top: 4px; }
+.place-bar span { display: block; min-width: 2px; }
+.place-legend { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 0.82rem; }
+.place-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.summary-media { margin: 6px 0 0; }

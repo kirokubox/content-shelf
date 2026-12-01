@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { PhotoWall, PlaceBar, TopRatedList } from "./SummaryExtras";
 import { CoverImg } from "./CoverImg";
 import { MEDIUM_LABEL } from "./constants";
 import { buildCoverSheet } from "./coverSheet";
@@ -61,7 +62,7 @@ export function YearSummaryView({ data, year, onChangeYear, onOpenMonth, onBack,
             <div><dt>作品</dt><dd>{works.length}</dd></div>
             <div><dt>記録</dt><dd>{summary.totalLogs}</dd></div>
             <div><dt>最後まで</dt><dd>{summary.completed}</dd></div>
-          </dl></section>
+          </dl><p className="muted small summary-media">{summary.byMedium.map((row) => `${MEDIUM_LABEL[row.medium]} ${row.works}`).join("・")}</p></section>
           <section className="card">
             <h2>この年の作品</h2>
             <ul className="month-grid">{works.map((work) => <li key={work.id}><button type="button" className="month-cover" aria-label={work.title} onClick={() => onOpen(work)}><CoverImg work={work} className="month-cover-image" /></button></li>)}</ul>
@@ -69,11 +70,9 @@ export function YearSummaryView({ data, year, onChangeYear, onOpenMonth, onBack,
             {message && <p className="muted small" role="status">{message}</p>}
             <p className="muted small">画像に入るのは「{label}」と先頭60作品までの表紙です。表紙が無い作品は題名の表紙で入ります。{works.length > 60 && `ほか${works.length - 60}作品は画像に入りません。`}</p>
           </section>
-          {summary.topRated.length > 0 && <section className="card"><h2>星が高かったもの</h2><ul className="month-top">{summary.topRated.map((m) => {
-            const work = workOf.get(m.workId);
-            return work ? <li key={m.workId}><button type="button" className="month-top-row" onClick={() => onOpen(work)}><span className="month-top-title">{work.title}</span><Stars value={m.rating} /></button></li> : null;
-          })}</ul></section>}
-          <section className="card"><h2>種類ごと</h2><dl className="rows">{summary.byMedium.map((row) => <div className="row" key={row.medium}><dt>{MEDIUM_LABEL[row.medium]}</dt><dd>{row.works}作品・{row.count}{countUnit(row.medium)}</dd></div>)}</dl></section>
+          <TopRatedList topRated={summary.topRated} workOf={workOf} notes={summary.extras.notes} onOpen={onOpen} />
+          <PhotoWall photos={summary.extras.photos} workOf={workOf} onOpen={onOpen} />
+          <PlaceBar places={summary.extras.places} />
           {summary.busiestMonth && <section className="card"><h2>いちばん記録が多かった月</h2><button type="button" className="month-top-row" onClick={() => onOpenMonth(summary.busiestMonth!.month)}><span>{Number(summary.busiestMonth.month.slice(5, 7))}月</span><span>{summary.busiestMonth.count}件</span></button></section>}
         </>
       )}

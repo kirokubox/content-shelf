@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { PhotoWall, PlaceBar, TopRatedList } from "./SummaryExtras";
 import { CoverImg } from "./CoverImg";
 import { MEDIUM_LABEL } from "./constants";
 import { buildCoverSheet } from "./coverSheet";
@@ -83,6 +84,8 @@ export function MonthSummaryView({ data, month, today, onChangeMonth, onBack, on
                 <dd>{summary.completed}</dd>
               </div>
             </dl>
+            {/* 種類ごとは1行に縮めた（v1.3.0。足した節のぶん減らす） */}
+            <p className="muted small summary-media">{summary.byMedium.map((row) => `${MEDIUM_LABEL[row.medium]} ${row.works}`).join("・")}</p>
           </section>
 
           <section className="card">
@@ -103,40 +106,9 @@ export function MonthSummaryView({ data, month, today, onChangeMonth, onBack, on
             <p className="muted small">画像に入るのは「{label}」の見出しと表紙だけです。表紙の画像が無い作品は、題名の表紙で入ります。</p>
           </section>
 
-          {summary.topRated.length > 0 && (
-            <section className="card">
-              <h2>星が高かったもの</h2>
-              <ul className="month-top">
-                {summary.topRated.map((m) => {
-                  const work = workOf.get(m.workId);
-                  if (!work) return null;
-                  return (
-                    <li key={m.workId}>
-                      <button type="button" className="month-top-row" onClick={() => onOpen(work)}>
-                        <span className="month-top-title">{work.title}</span>
-                        <Stars value={m.rating} />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
-
-          <section className="card">
-            <h2>種類ごと</h2>
-            <dl className="rows">
-              {summary.byMedium.map((row) => (
-                <div className="row" key={row.medium}>
-                  <dt>{MEDIUM_LABEL[row.medium]}</dt>
-                  <dd>
-                    {row.works}作品・{row.count}
-                    {countUnit(row.medium)}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </section>
+          <TopRatedList topRated={summary.topRated} workOf={workOf} notes={summary.extras.notes} onOpen={onOpen} />
+          <PhotoWall photos={summary.extras.photos} workOf={workOf} onOpen={onOpen} />
+          <PlaceBar places={summary.extras.places} />
         </>
       )}
     </Screen>

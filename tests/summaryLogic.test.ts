@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { monthlyCounts, periodRange, recordedYears, summarize, yearSummary } from "../src/summaryLogic.js";
+import { firstLine, monthlyCounts, periodExtras, periodRange, recordedYears, summarize, yearSummary } from "../src/summaryLogic.js";
+import type { Log } from "../src/types.js";
 import { emptyWork, newLog } from "../src/workFactory.js";
 
 const NOW = "2026-10-31T03:00:00.000Z";
@@ -59,4 +60,19 @@ test("年のまとめは日付不明を除き、最多月と作品数を数え�
   assert.equal(yearSummary(data, "2026").works.length, 1);
   assert.equal(yearSummary(data, "2026").topRated.length, 1);
   assert.deepEqual(yearSummary(data, "2026").busiestMonth, { month: "2026-02", count: 2 });
+});
+
+test("集計の中身：感想の最初の一言・写真の壁・どこで（v1.3.0）", () => {
+  const base = { workId: "w1", kind: "done", datePrecision: "day", rating: null, place: "", via: null, note: "", photoIds: [], deletedAt: null, createdAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z" } as unknown as Log;
+  const logs = [
+    { ...base, id: "a", date: "2026-11-02", rating: 3, note: "ふつう", place: "映画館" },
+    { ...base, id: "b", date: "2026-11-05", rating: 5, note: "\n最高の一本だった\n二行目", place: "映画館", photoIds: ["p1", "p2"] },
+    { ...base, id: "c", workId: "w2", date: "2026-11-06", via: "streaming", photoIds: ["p3"] },
+  ] as Log[];
+  const x = periodExtras(logs);
+  assert.equal(x.notes.get("w1"), "最高の一本だった");
+  assert.equal(x.notes.has("w2"), false);
+  assert.deepEqual(x.photos.map((p) => p.photoId), ["p3", "p1", "p2"]);
+  assert.deepEqual(x.places, [{ label: "映画館", count: 2 }, { label: "配信", count: 1 }]);
+  assert.equal(firstLine("a".repeat(50)), `${"a".repeat(40)}…`);
 });

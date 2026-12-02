@@ -98,8 +98,6 @@ export interface MonthSummary {
   totalLogs: number;
   /** その月に最後まで見た・読んだ作品の数 */
   completed: number;
-  /** 星が4以上の作品（星の高い順、同じなら記録した日の順。最大6） */
-  topRated: MonthWork[];
   /** 中身を眺める用（v1.3.0）：作品ごとの感想の最初の一言、記録の写真（新しい順）、どこで（場所・視聴手段）の割合 */
   extras: PeriodExtras;
 }
@@ -147,8 +145,61 @@ export function periodExtras(logs: readonly Log[]): PeriodExtras {
   return { notes, photos, places };
 }
 
-export const TOP_RATED_MIN = 4;
-export const TOP_RATED_LIMIT = 6;
+/** 星が高かったもの：月は★4以上、年は★5を全部（v1.4.0。上限で切らず、画面で5件からたたむ） */
+export const TOP_RATED_MIN = { month: 4, year: 5 } as const;
+/** 星が高かったもの・合わなかったものを、最初に見せる件数 */
+export const HIGHLIGHT_FOLD = 5;
+/** 合わなかったもの：★2以下、最大3件（v1.4.0） */
+export const LOW_RATED_MAX = 2;
+export const LOW_RATED_LIMIT = 3;
+
+/** 星が高かったもの（星の高い順 → 最初に記録した日の順。上限なし） */
+export function topRated(works: readonly MonthWork[], min: number): MonthWork[] {
+  return works
+    .filter((w) => w.rating !== null && w.rating >= min)
+    .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || a.firstDate.localeCompare(b.firstDate));
+}
+
+/** 合わなかったもの（★2以下。星の低い順 → 最初に記録した日の順。最大3件。★3は入れない） */
+export function lowRated(works: readonly MonthWork[]): MonthWork[] {
+  return works
+    .filter((w) => w.rating !== null && w.rating <= LOW_RATED_MAX)
+    .sort((a, b) => (a.rating ?? 0) - (b.rating ?? 0) || a.firstDate.localeCompare(b.firstDate))
+    .slice(0, LOW_RATED_LIMIT);
+}
+
+export interface RatingSpread {
+  /** ★1〜★5 の作品数（添字0が★1） */
+  counts: [number, number, number, number, number];
+  /** 星の無い作品の数 */
+  unrated: number;
+}
+
+/** 星の付き方：その期間の作品の星（いちばん高い星）ごとの作品数 */
+export function ratingSpread(works: readonly MonthWork[]): RatingSpread {
+  const counts: RatingSpread["counts"] = [0, 0, 0, 0, 0];
+  let unrated = 0;
+  for (const w of works) {
+    if (w.rating === null || w.rating < 1) unrated += 1;
+    else counts[Math.min(5, Math.round(w.rating)) - 1] += 1;
+  }
+  return { counts, unrated };
+}
+
+/** 種類で絞る（null はすべて） */
+export function worksOfMedium(works: readonly MonthWork[], medium: Medium | null): MonthWork[] {
+  return medium === null ? [...works] : works.filter((w) => w.medium === medium);
+}
+
+/** 画像の見出し（絞っているときは種類も入れる。例：2026年11月・アニメ） */
+export function coverSheetTitle(label: string, mediumLabel: string | null): string {
+  return mediumLabel ? `${label}・${mediumLabel}` : label;
+}
+
+/** ホームの今週の1行（例：アニメ4話・週刊誌1号・小説1冊）。記録が無ければ空 */
+export function weekLine(rows: readonly MediumSummary[], label: (m: Medium) => string): string {
+  return rows.map((r) => `${label(r.medium)}${r.count}${countUnit(r.medium)}`).join("・");
+}
 
 /** 月のまとめ。年だけの記録は月に割り当てない（集計タブの「今月」と同じ） */
 export function monthSummary(data: DataSet, month: string): MonthSummary {
@@ -175,11 +226,7 @@ export function monthSummary(data: DataSet, month: string): MonthSummary {
     return { medium: m, works: list.length, count: list.reduce((sum, w) => sum + w.count, 0) };
   }).filter((row) => row.works > 0);
   const completed = data.works.filter((w) => w.deletedAt === null && w.status === "done" && w.completedAt !== null && w.completedAt.slice(0, 7) === month).length;
-  const topRated = works
-    .filter((w) => w.rating !== null && w.rating >= TOP_RATED_MIN)
-    .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || a.firstDate.localeCompare(b.firstDate))
-    .slice(0, TOP_RATED_LIMIT);
-  return { month, works, byMedium, totalLogs, completed, topRated, extras: periodExtras(inPeriod) };
+  return { month, works, byMedium, totalLogs, completed, extras: periodExtras(inPeriod) };
 }
 
 /** 月を n か月ずらす（YYYY-MM） */
@@ -226,12 +273,10 @@ export function yearSummary(data: DataSet, year: string): YearSummary {
     return { medium, works: list.length, count: list.reduce((sum, w) => sum + w.count, 0) };
   }).filter((row) => row.works > 0);
   const completed = data.works.filter((w) => w.deletedAt === null && w.status === "done" && w.completedAt?.slice(0, 4) === year).length;
-  const topRated = works.filter((w) => w.rating !== null && w.rating >= TOP_RATED_MIN)
-    .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || a.firstDate.localeCompare(b.firstDate)).slice(0, 12);
   const max = Math.max(...months);
   const index = months.indexOf(max);
   const busiestMonth = max > 0 ? { month: `${year}-${String(index + 1).padStart(2, "0")}`, count: max } : null;
-  return { year, works, byMedium, totalLogs, completed, topRated, busiestMonth, extras: periodExtras(inPeriod) };
+  return { year, works, byMedium, totalLogs, completed, busiestMonth, extras: periodExtras(inPeriod) };
 }
 
 export function recordedYears(data: DataSet): string[] {

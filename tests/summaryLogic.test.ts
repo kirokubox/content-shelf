@@ -58,7 +58,7 @@ test("年のまとめは日付不明を除き、最多月と作品数を数え�
   assert.deepEqual(recordedYears(data), ["2025", "2026"]);
   assert.equal(yearSummary(data, "2026").totalLogs, 3);
   assert.equal(yearSummary(data, "2026").works.length, 1);
-  assert.equal(yearSummary(data, "2026").topRated.length, 1);
+  assert.equal(yearSummary(data, "2026").works[0].rating, 5);
   assert.deepEqual(yearSummary(data, "2026").busiestMonth, { month: "2026-02", count: 2 });
 });
 

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseEnabledMedia, toggleMedium, visibleFilterMedia, visibleMedia } from "../src/mediaPrefs.js";
-import { monthLabel, monthSummary, shiftMonth } from "../src/summaryLogic.js";
+import { TOP_RATED_MIN, monthLabel, monthSummary, shiftMonth, topRated } from "../src/summaryLogic.js";
 import { MEDIA } from "../src/types.js";
 import { emptyWork, newLog } from "../src/workFactory.js";
 
@@ -34,7 +34,7 @@ test("月のまとめ：その月に記録がある作品を、最初に記録�
     { medium: "movie", works: 1, count: 2 },
   ]);
   // 星が4以上の作品だけ、星の高い順
-  assert.deepEqual(s.topRated.map((w) => w.workId), [movie.id, novel.id]);
+  assert.deepEqual(topRated(s.works, TOP_RATED_MIN.month).map((w) => w.workId), [movie.id, novel.id]);
 });
 
 test("月のまとめ：削除した記録・作品と、年だけの記録は入れない。月だけの記録は入れる", () => {
@@ -52,10 +52,11 @@ test("月のまとめ：削除した記録・作品と、年だけの記録は�
   assert.equal(monthSummary({ ...data, logs: [monthOnly] }, "2026-03").works.length, 1);
 });
 
-test("月のまとめ：星が高い作品は最大6件", () => {
+test("月のまとめ：星が高い作品は上限で切らない（v1.4.0）", () => {
   const works = Array.from({ length: 8 }, (_, i) => ({ ...emptyWork("movie", NOW), title: `映画${i}` }));
   const logs = works.map((w, i) => newLog({ workId: w.id, kind: "view", date: `2026-11-${String(i + 1).padStart(2, "0")}`, rating: 5 }, NOW));
-  assert.equal(monthSummary({ franchises: [], people: [], works, logs }, "2026-11").topRated.length, 6);
+  assert.equal(monthSummary({ franchises: [], people: [], works, logs }, "2026-11").works.filter((w) => w.rating === 5).length, 8);
+  assert.equal(topRated(monthSummary({ franchises: [], people: [], works, logs }, "2026-11").works, TOP_RATED_MIN.month).length, 8);
 });
 
 test("月の移動と表示：年をまたぐ", () => {

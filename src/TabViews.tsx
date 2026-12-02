@@ -5,14 +5,12 @@ import { MEDIUM_LABEL, doneWord, mediumTag, workStatusWord } from "./constants";
 import { formatDate, formatDateShort, formatLogDate, isoToDateKey } from "./dateUtils";
 import { Icon } from "./Icon";
 import { Screen, Stars } from "./Screen";
-import { countUnit, completedWorks, monthlyCounts, summarize } from "./summaryLogic";
-import type { Period } from "./summaryLogic";
+import { summarize, weekLine } from "./summaryLogic";
 import type { DataSet, Log, Medium, Work } from "./types";
 import { MEDIA } from "./types";
 import { WorkCard } from "./WorkCard";
 import { visibleFilterMedia, visibleMedia } from "./mediaPrefs";
-import { MonthSummaryView } from "./MonthSummaryView";
-import { YearSummaryView } from "./YearSummaryView";
+import { MediumChips } from "./SummaryView";
 import { continueGroup, hasNext, homeTsundoku, isTsundoku, isWeeklyManga, ownedGapSummary, unconsumedCount } from "./progressLogic";
 import { upcomingByMedium } from "./expectLogic";
 import type { UpcomingItem } from "./expectLogic";
@@ -20,7 +18,8 @@ import { countdownText, formatFuzzy, workExpect } from "./expectLogic";
 import { SortControl, useSortPref } from "./SortControl";
 import { ScrollHideBar } from "./ScrollHideBar";
 import { ChoiceSheet } from "./BottomSheet";
-import { defaultSortPref, effectivePref, lastLoggedMap, sortItems, sortWorks } from "./sortLogic";
+import { RATING_FILTERS, RATING_FILTER_LABEL, defaultSortPref, effectivePref, lastLoggedMap, matchRatingFilter, sortByRating, sortItems, sortWorks } from "./sortLogic";
+import type { RatingFilter } from "./sortLogic";
 
 interface CardHandlers {
   today: string;
@@ -139,6 +138,8 @@ export function HomeView({ data, handlers, onAdd, onGoContinue, onGoCour, onGoRe
     [data.works, handlers.today, viaMap, courIds],
   );
   const records = useMemo(() => buildRecordItems(data).slice(0, 5), [data]);
+  // 今週の1行（v1.4.0。v0.21.0で集計タブへ移していたものを、1行の形でホームへ戻した）。数え方は集計の「週」と同じ（月曜始まり）
+  const week = useMemo(() => weekLine(summarize(data, "week", handlers.today), (m) => MEDIUM_LABEL[m]), [data, handlers.today]);
   if (data.works.filter((w) => w.deletedAt === null).length === 0) {
     return (
       <section className="card welcome-card" aria-label="はじめに">
@@ -183,6 +184,12 @@ export function HomeView({ data, handlers, onAdd, onGoContinue, onGoCour, onGoRe
           ))}
         </div>
       </section>
+      {week && (
+        <p className="home-week">
+          <span className="home-week-label">今週</span>
+          <span>{week}</span>
+        </p>
+      )}
       {/* 今見るもの（v0.21.0）：今期のアニメで見るものがある作品（放送枠の順）→ ほかの続きで溜まっているもの。
           追いついた今期のアニメは今期の一覧と続きタブで見る */}
       <section className="card list-card">
@@ -243,22 +250,6 @@ export function HomeView({ data, handlers, onAdd, onGoContinue, onGoCour, onGoRe
       </section>
       <div className="fab-space" />
     </>
-  );
-}
-
-function MediumChips({ media, value, onChange }: { media: Medium[]; value: Medium | null; onChange: (m: Medium | null) => void }) {
-  if (media.length < 2) return null;
-  return (
-    <div className="chips scroll-chips">
-      <button type="button" className={`chip${value === null ? " on" : ""}`} onClick={() => onChange(null)}>
-        すべて
-      </button>
-      {media.map((m) => (
-        <button key={m} type="button" className={`chip${value === m ? " on" : ""}`} onClick={() => onChange(m)}>
-          {MEDIUM_LABEL[m]}
-        </button>
-      ))}
-    </div>
   );
 }
 
@@ -395,15 +386,21 @@ export function RecordsView({ data, onOpen, enabledMedia }: { data: DataSet; onO
   const [medium, setMedium] = useState<Medium | null>(null);
   const [year, setYear] = useState<string | null>(null);
   const [yearOpen, setYearOpen] = useState(false);
+  const [rating, setRating] = useState<RatingFilter>("all");
+  const [ratingOpen, setRatingOpen] = useState(false);
   const built = useMemo(() => buildRecordItems(data), [data]);
   // 並び順（v0.19.0）：記録日の新しい順・古い順。1行＝記録1回
+  // v1.4.0：星が高い順（星が同じなら新しい順。星なしはいちばん下）。星は記録ごとの星
   const [sortPref, setSortPref] = useSortPref("records");
-  const all = useMemo(() => (sortPref.dir === "asc" ? [...built].reverse() : built), [built, sortPref.dir]);
+  const all = useMemo(() => {
+    if (sortPref.key === "rating") return sortByRating(built, (i) => i.log?.rating ?? null, (i) => i.date);
+    return sortPref.dir === "asc" ? [...built].reverse() : built;
+  }, [built, sortPref.key, sortPref.dir]);
   const availableMedia = MEDIA.filter((m) => all.some((i) => i.work.medium === m));
   const media = visibleFilterMedia(availableMedia, enabledMedia);
   const selectedMedium = medium !== null && media.includes(medium) ? medium : null;
   const years = Array.from(new Set(all.map((i) => i.date.slice(0, 4)))).sort().reverse();
-  const items = all.filter((i) => (selectedMedium === null || i.work.medium === selectedMedium) && (year === null || i.date.startsWith(year)));
+  const items = all.filter((i) => (selectedMedium === null || i.work.medium === selectedMedium) && (year === null || i.date.startsWith(year)) && matchRatingFilter(i.log?.rating ?? null, rating));
   if (all.length === 0) return <Empty text="見た・読んだ記録はまだありません。映画・小説を登録するか、続きの作品を最後まで見ると、ここにたまります。" />;
   return (
     <>
@@ -414,9 +411,22 @@ export function RecordsView({ data, onOpen, enabledMedia }: { data: DataSet; onO
         <p className="muted small count-line">{items.length}件</p>
         <div className="records-right">
           <SortControl scope="records" value={sortPref} onChange={setSortPref} />
+          <button type="button" className={`chip mini sort-pick${rating !== "all" ? " on" : ""}`} aria-label={`星：${RATING_FILTER_LABEL[rating]}（押すと選ぶ）`} onClick={() => setRatingOpen(true)}>
+            {rating === "all" ? "星" : RATING_FILTER_LABEL[rating]}
+            <Icon name="chevron-down" size={14} />
+          </button>
+          {ratingOpen && (
+            <ChoiceSheet<RatingFilter>
+              title="星"
+              options={RATING_FILTERS.map((f) => ({ value: f, label: f === "all" ? "すべて" : RATING_FILTER_LABEL[f] }))}
+              value={rating}
+              onSelect={setRating}
+              onClose={() => setRatingOpen(false)}
+            />
+          )}
           {years.length > 1 && (
             <button type="button" className="chip mini sort-pick" aria-label={`年：${year ? `${year}年` : "すべての年"}（押すと選ぶ）`} onClick={() => setYearOpen(true)}>
-              {year ? `${year}年` : "すべての年"}
+              {year ? `${year}年` : "年"}
               <Icon name="chevron-down" size={14} />
             </button>
           )}
@@ -454,91 +464,6 @@ export function RecordsView({ data, onOpen, enabledMedia }: { data: DataSet; onO
           ))}
         </ul>
       )}
-    </>
-  );
-}
-
-// 今週（v0.21.0）：ホームの「今週の記録」をここへ移した
-const PERIODS: { id: Period; label: string }[] = [
-  { id: "week", label: "今週" },
-  { id: "month", label: "今月" },
-  { id: "year", label: "今年" },
-  { id: "all", label: "累計" },
-];
-
-export function SummaryView({ data, today, onOpen }: { data: DataSet; today: string; onOpen: (work: Work) => void }) {
-  const [period, setPeriod] = useState<Period>("month");
-  // 月のまとめを開いている月（YYYY-MM）。閉じているときは null
-  const [openMonth, setOpenMonth] = useState<string | null>(null);
-  const [openYear, setOpenYear] = useState<string | null>(null);
-  const rows = summarize(data, period, today);
-  const done = completedWorks(data, period, today);
-  const months = monthlyCounts(data, today.slice(0, 4));
-  const max = Math.max(1, ...months);
-  return (
-    <>
-      <div className="segmented">
-        {PERIODS.map((p) => (
-          <button key={p.id} type="button" className={`seg${p.id === period ? " on" : ""}`} onClick={() => setPeriod(p.id)}>
-            {p.label}
-          </button>
-        ))}
-      </div>
-      <section className="card">
-        <h2>{PERIODS.find((p) => p.id === period)!.label}の記録</h2>
-        {rows.length === 0 ? (
-          <p className="muted">この期間の記録はありません。</p>
-        ) : (
-          <dl className="rows">
-            {rows.map((r) => (
-              <div className="row" key={r.medium}>
-                <dt>{MEDIUM_LABEL[r.medium]}</dt>
-                <dd>
-                  {r.works}作品・{r.count}
-                  {countUnit(r.medium)}
-                </dd>
-              </div>
-            ))}
-            <div className="row">
-              <dt>最後まで見た・読んだ</dt>
-              <dd>{done}作品</dd>
-            </div>
-          </dl>
-        )}
-        <p className="muted small">作品数は、その期間に記録がある作品の数です。回数は話・巻・号・鑑賞の数を数えています。</p>
-        {period === "month" && (
-          <button type="button" className="secondary-btn month-open" onClick={() => setOpenMonth(today.slice(0, 7))}>
-            今月のまとめを見る
-          </button>
-        )}
-        {period === "year" && (
-          <button type="button" className="secondary-btn month-open" onClick={() => setOpenYear(today.slice(0, 4))}>年のまとめを見る</button>
-        )}
-      </section>
-      <section className="card">
-        <h2>{today.slice(0, 4)}年の月ごとの記録</h2>
-        <div className="bars" role="img" aria-label="月ごとの記録数">
-          {months.map((n, i) => {
-            const month = `${today.slice(0, 4)}-${String(i + 1).padStart(2, "0")}`;
-            const future = month > today.slice(0, 7);
-            return (
-              <button type="button" className="bar-col bar-btn" key={i} aria-label={future ? `${i + 1}月（未来）` : `${i + 1}月のまとめを開く（記録 ${n}件）`} disabled={future} onClick={() => setOpenMonth(month)}>
-                <span className="bar-num">{n > 0 ? n : ""}</span>
-                <span className="bar" style={{ height: `${(n / max) * 100}%` }} />
-                <span className="bar-label">{i + 1}</span>
-              </button>
-            );
-          })}
-        </div>
-        <p className="muted small">月を押すと、その月のまとめが開きます。</p>
-      </section>
-      {openMonth && (
-        <MonthSummaryView data={data} month={openMonth} today={today} onChangeMonth={setOpenMonth} onBack={() => setOpenMonth(null)} onOpen={onOpen} />
-      )}
-      {openYear && !openMonth && (
-        <YearSummaryView data={data} year={openYear} onChangeYear={setOpenYear} onOpenMonth={setOpenMonth} onBack={() => setOpenYear(null)} onOpen={onOpen} />
-      )}
-      <p className="muted small center">{formatDate(today, today)}時点</p>
     </>
   );
 }

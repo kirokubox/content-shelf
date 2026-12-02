@@ -8,7 +8,7 @@ import { compareFuzzy } from "./expectLogic.js";
 import { compareAirSlot } from "./airSlot.js";
 import type { AirSlot, FuzzyDate, Log, Medium, Person, Work } from "./types.js";
 
-export type SortKey = "title" | "touched" | "logged" | "expect" | "airslot" | "author" | "released";
+export type SortKey = "title" | "touched" | "logged" | "expect" | "airslot" | "author" | "released" | "rating";
 export type SortDir = "asc" | "desc";
 export interface SortPref {
   key: SortKey;
@@ -23,6 +23,7 @@ export const SORT_LABEL: Record<SortKey, string> = {
   airslot: "放送枠",
   author: "作者",
   released: "完結・発売日",
+  rating: "星が高い順",
 };
 
 /** 作者・完結/発売日の並び順を出す種類（小説・マンガ・映像作品。v1.0.0） */
@@ -30,17 +31,18 @@ export const BOOK_SORT_KEYS: readonly SortKey[] = ["author", "released"];
 export const BOOK_SORT_MEDIA: readonly Medium[] = ["novel", "manga", "video"];
 
 /** 並び順を選び直したときの向き */
-export const DEFAULT_DIR: Record<SortKey, SortDir> = { title: "asc", touched: "desc", logged: "desc", expect: "asc", airslot: "asc", author: "asc", released: "asc" };
+export const DEFAULT_DIR: Record<SortKey, SortDir> = { title: "asc", touched: "desc", logged: "desc", expect: "asc", airslot: "asc", author: "asc", released: "asc", rating: "desc" };
 
 /** 向きを切り替えられる並び順（題名は五十音順だけ、放送枠は月曜から日曜の順だけ） */
 export function hasDirection(key: SortKey): boolean {
-  return key !== "title" && key !== "airslot" && key !== "author";
+  return key !== "title" && key !== "airslot" && key !== "author" && key !== "rating";
 }
 
 /** 向きの言葉 */
 export function dirLabel(key: SortKey, dir: SortDir): string {
   if (key === "title" || key === "author") return "五十音順";
   if (key === "airslot") return "月曜から";
+  if (key === "rating") return "高い順";
   if (key === "expect") return dir === "asc" ? "近い順" : "遠い順";
   return dir === "desc" ? "新しい順" : "古い順";
 }
@@ -67,7 +69,7 @@ export const SORT_OPTIONS: Record<SortScope, readonly SortKey[]> = {
   "purchase-reserved": ["expect", "title", "touched", "author", "released"],
   "purchase-owned": ["touched", "title", "author", "released"],
   relation: ["logged", "title"],
-  records: ["logged"],
+  records: ["logged", "rating"],
   "work-logs": ["logged"],
   cour: ["airslot", "title"],
 };
@@ -185,6 +187,9 @@ export function sortItems<T>(items: readonly T[], pref: SortPref, src: SortSourc
         return compareNullable(src.author?.(a) ?? null, src.author?.(b) ?? null, (x, y) => x.localeCompare(y, "ja"), "asc");
       case "released":
         return compareNullable(src.released?.(a) ?? null, src.released?.(b) ?? null, compareFuzzy, pref.dir);
+      case "rating":
+        // 作品の一覧では使わない（記録タブだけ。sortByRating）
+        return 0;
     }
   };
   return [...items].sort((a, b) => primary(a, b) || byTitle(a, b));
@@ -198,5 +203,49 @@ export function sortWorks(works: readonly Work[], pref: SortPref, ctx: { lastLog
     expect: (w) => ctx.expectOf?.(w) ?? null,
     author: (w) => (ctx.peopleById ? authorKeyOf(w, ctx.peopleById) : null),
     released: (w) => releasedOf(w),
+  });
+}
+
+// ---------- 記録タブの星（v1.4.0） ----------
+
+/** 記録タブの星の絞り込み */
+export type RatingFilter = "all" | "5" | "4up" | "3down" | "none";
+
+export const RATING_FILTER_LABEL: Record<RatingFilter, string> = {
+  all: "すべての星",
+  "5": "★5",
+  "4up": "★4以上",
+  "3down": "★3以下",
+  none: "星なし",
+};
+
+export const RATING_FILTERS: readonly RatingFilter[] = ["all", "5", "4up", "3down", "none"];
+
+/** 記録の星（無ければ null）が絞り込みに合うか */
+export function matchRatingFilter(rating: number | null | undefined, filter: RatingFilter): boolean {
+  const r = rating ?? null;
+  if (filter === "all") return true;
+  if (filter === "none") return r === null || r < 1;
+  if (r === null || r < 1) return false;
+  if (filter === "5") return r >= 5;
+  if (filter === "4up") return r >= 4;
+  return r <= 3;
+}
+
+/** 星が高い順。星が同じなら新しい順。星なしはいちばん下（元の配列は変えない） */
+export function sortByRating<T>(items: readonly T[], rating: (item: T) => number | null | undefined, date: (item: T) => string): T[] {
+  const value = (item: T) => {
+    const r = rating(item) ?? null;
+    return r === null || r < 1 ? null : r;
+  };
+  return [...items].sort((a, b) => {
+    const ra = value(a);
+    const rb = value(b);
+    if (ra !== rb) {
+      if (ra === null) return 1;
+      if (rb === null) return -1;
+      return rb - ra;
+    }
+    return date(b).localeCompare(date(a));
   });
 }

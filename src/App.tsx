@@ -20,7 +20,8 @@ import { SettingsView } from "./SettingsView";
 import { deletePhoto, getPhoto, loadAll, putPhotos, putRecords, replaceAll, requestPersist } from "./storage";
 import { TabBar, TABS } from "./TabBar";
 import type { TabId } from "./TabBar";
-import { ContinueView, CourView, HomeView, RecordsView, SummaryView } from "./TabViews";
+import { ContinueView, CourView, HomeView, RecordsView } from "./TabViews";
+import { SummaryView } from "./SummaryView";
 import { useToast } from "./Toast";
 import { discsOfLive, splitLiveDiscs } from "./liveDisc";
 import { convertMangaAccess } from "./mangaAccess";
@@ -285,7 +286,7 @@ export default function App() {
         ) : tab === "records" ? (
           <RecordsView data={data} onOpen={openRecord} enabledMedia={enabledMedia} />
         ) : (
-          <SummaryView data={data} today={today} onOpen={handlers.onOpen} />
+          <SummaryView data={data} today={today} enabledMedia={enabledMedia} onOpen={handlers.onOpen} />
         )}
       </main>
       <button type="button" className="fab" aria-label="作品を登録" onClick={openAdd}>

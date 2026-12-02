@@ -249,3 +249,21 @@ export function sortByRating<T>(items: readonly T[], rating: (item: T) => number
     return date(b).localeCompare(date(a));
   });
 }
+
+// ---- 記録タブの並び順（v1.4.1）：並び順と向きを1つの選択にまとめる ----
+
+export type RecordOrder = "newest" | "oldest" | "rating";
+export const RECORD_ORDERS: readonly RecordOrder[] = ["newest", "oldest", "rating"];
+export const RECORD_ORDER_LABEL: Record<RecordOrder, string> = { newest: "新しい順", oldest: "古い順", rating: "星が高い順" };
+
+/** 記憶している並び順（記録日＋向き、または星）から、選択肢の1つへ */
+export function recordOrderOf(pref: SortPref): RecordOrder {
+  if (pref.key === "rating") return "rating";
+  return pref.dir === "asc" ? "oldest" : "newest";
+}
+
+/** 選んだ並び順を、記憶する形へ（端末の記憶の形は今までと同じ） */
+export function recordOrderPref(order: RecordOrder): SortPref {
+  if (order === "rating") return { key: "rating", dir: "desc" };
+  return { key: "logged", dir: order === "oldest" ? "asc" : "desc" };
+}

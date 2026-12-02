@@ -1,7 +1,7 @@
 // v1.4.0：集計とまとめの統合・星の表示・ホームの今週・記録タブの星
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matchRatingFilter, sortByRating, sortOptionsFor, parseSortPref, hasDirection } from "../src/sortLogic.js";
+import { matchRatingFilter, sortByRating, sortOptionsFor, parseSortPref, hasDirection, recordOrderOf, recordOrderPref } from "../src/sortLogic.js";
 import type { RatingFilter } from "../src/sortLogic.js";
 import { TOP_RATED_MIN, coverSheetTitle, lowRated, monthSummary, ratingSpread, summarize, topRated, weekLine, worksOfMedium, yearSummary } from "../src/summaryLogic.js";
 import type { MonthWork } from "../src/summaryLogic.js";
@@ -113,4 +113,11 @@ test("記録タブの並び順に「星が高い順」が選べ、向きの切�
   assert.equal(hasDirection("rating"), false);
   assert.deepEqual(parseSortPref("records", { key: "rating", dir: "asc" }), { key: "rating", dir: "asc" });
   assert.deepEqual(parseSortPref("continue-current", { key: "rating", dir: "desc" }).key, "touched");
+});
+
+test("記録タブの並び順は1つの選択（新しい順／古い順／星が高い順）。記憶の形は今までと同じ（v1.4.1）", () => {
+  assert.equal(recordOrderOf({ key: "logged", dir: "desc" }), "newest");
+  assert.equal(recordOrderOf({ key: "logged", dir: "asc" }), "oldest");
+  assert.equal(recordOrderOf({ key: "rating", dir: "asc" }), "rating");
+  for (const o of ["newest", "oldest", "rating"] as const) assert.equal(recordOrderOf(recordOrderPref(o)), o);
 });

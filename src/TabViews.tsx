@@ -18,8 +18,8 @@ import { countdownText, formatFuzzy, workExpect } from "./expectLogic";
 import { SortControl, useSortPref } from "./SortControl";
 import { ScrollHideBar } from "./ScrollHideBar";
 import { ChoiceSheet } from "./BottomSheet";
-import { RATING_FILTERS, RATING_FILTER_LABEL, defaultSortPref, effectivePref, lastLoggedMap, matchRatingFilter, sortByRating, sortItems, sortWorks } from "./sortLogic";
-import type { RatingFilter } from "./sortLogic";
+import { RATING_FILTERS, RATING_FILTER_LABEL, RECORD_ORDERS, RECORD_ORDER_LABEL, defaultSortPref, recordOrderOf, recordOrderPref, effectivePref, lastLoggedMap, matchRatingFilter, sortByRating, sortItems, sortWorks } from "./sortLogic";
+import type { RatingFilter, RecordOrder } from "./sortLogic";
 
 interface CardHandlers {
   today: string;
@@ -388,10 +388,12 @@ export function RecordsView({ data, onOpen, enabledMedia }: { data: DataSet; onO
   const [yearOpen, setYearOpen] = useState(false);
   const [rating, setRating] = useState<RatingFilter>("all");
   const [ratingOpen, setRatingOpen] = useState(false);
+  const [orderOpen, setOrderOpen] = useState(false);
   const built = useMemo(() => buildRecordItems(data), [data]);
   // 並び順（v0.19.0）：記録日の新しい順・古い順。1行＝記録1回
   // v1.4.0：星が高い順（星が同じなら新しい順。星なしはいちばん下）。星は記録ごとの星
   const [sortPref, setSortPref] = useSortPref("records");
+  const recordOrder = recordOrderOf(sortPref);
   const all = useMemo(() => {
     if (sortPref.key === "rating") return sortByRating(built, (i) => i.log?.rating ?? null, (i) => i.date);
     return sortPref.dir === "asc" ? [...built].reverse() : built;
@@ -410,7 +412,20 @@ export function RecordsView({ data, onOpen, enabledMedia }: { data: DataSet; onO
       <div className="records-tools">
         <p className="muted small count-line">{items.length}件</p>
         <div className="records-right">
-          <SortControl scope="records" value={sortPref} onChange={setSortPref} />
+          {/* 並び順と向きを1つにまとめた（v1.4.1。本人「記録画面のソートがちょっと多くなっちゃったかな」）：新しい順／古い順／星が高い順 */}
+          <button type="button" className="chip mini sort-pick" aria-label={`並び順：${RECORD_ORDER_LABEL[recordOrder]}（押すと選ぶ）`} onClick={() => setOrderOpen(true)}>
+            {RECORD_ORDER_LABEL[recordOrder]}
+            <Icon name="chevron-down" size={14} />
+          </button>
+          {orderOpen && (
+            <ChoiceSheet<RecordOrder>
+              title="並び順"
+              options={RECORD_ORDERS.map((o) => ({ value: o, label: RECORD_ORDER_LABEL[o] }))}
+              value={recordOrder}
+              onSelect={(o) => setSortPref(recordOrderPref(o))}
+              onClose={() => setOrderOpen(false)}
+            />
+          )}
           <button type="button" className={`chip mini sort-pick${rating !== "all" ? " on" : ""}`} aria-label={`星：${RATING_FILTER_LABEL[rating]}（押すと選ぶ）`} onClick={() => setRatingOpen(true)}>
             {rating === "all" ? "星" : RATING_FILTER_LABEL[rating]}
             <Icon name="chevron-down" size={14} />

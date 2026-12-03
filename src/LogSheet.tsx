@@ -59,8 +59,10 @@ export function LogSheet({ work, logs, log, today, newKind, onClose, onSave, onD
 
   const addPhotos = async (files: FileList | null) => {
     if (!files) return;
+    // FileList は入力欄を空にすると中身も消える。先に配列へ写してから空にする（v1.5.1）
+    const picked = Array.from(files);
     if (photoInput.current) photoInput.current.value = "";
-    const selected = Array.from(files).slice(0, Math.max(0, 10 - photoIds.length));
+    const selected = picked.slice(0, Math.max(0, 10 - photoIds.length));
     if (selected.length === 0) return setError("写真は10枚までです");
     setPhotoBusy(true);
     setError("");

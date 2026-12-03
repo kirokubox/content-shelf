@@ -39,9 +39,10 @@ export function formatAirSlot(slot: AirSlot): string {
   return `${WEEKDAY_LABEL[slot.weekday]} ${formatSlotTime(slot.minutes)}`;
 }
 
-/** 入力欄の「25:30」「1:05」を分にする。読めなければ null。0:00〜4:59 は前日扱いにするかを呼び出し側で決める */
+/** 入力欄の「25:30」「1:05」「2530」を分にする。読めなければ null。0:00〜4:59 は前日扱いにするかを呼び出し側で決める */
 export function parseSlotTime(text: string): number | null {
-  const m = /^\s*(\d{1,2})[:：](\d{2})\s*$/.exec(text.normalize("NFKC"));
+  // 「25:30」のほか、コロン無しの「2530」「930」も読む（iPhoneの数字キーボードにコロンが無いため。v1.5.1）
+  const m = /^\s*(\d{1,2}):?(\d{2})\s*$/.exec(text.normalize("NFKC"));
   if (!m) return null;
   const h = Number(m[1]);
   const min = Number(m[2]);

@@ -291,6 +291,11 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
   const [viewRating, setViewRating] = useState<number | null>(null);
   const [viewPlace, setViewPlace] = useState("");
   const [error, setError] = useState("");
+  // 上の「保存」で失敗しても気づけるよう、エラーが出たらその位置まで動かす（v1.5.1）
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [error]);
   const [franchiseText, setFranchiseText] = useState(() => (work?.franchiseId ? data.franchises.find((f) => f.id === work.franchiseId)?.title ?? "" : ""));
   const [people, setPeople] = useState<string[]>(() => (work ? personNames(data, work.personIds) : []));
   // 放送枠（アニメ・ドラマ。v0.20.0）：曜日と時刻（深夜は 25:30 のように入れる）
@@ -428,7 +433,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
     let airSlot: AirSlot | null = null;
     if ((w.medium === "anime" || w.medium === "drama") && (slotDay !== "" || slotTime.trim() !== "")) {
       const minutes = parseSlotTime(slotTime);
-      if (slotDay === "" || minutes === null) return setError("放送枠は曜日と時刻（例 25:30）を両方入れてください");
+      if (slotDay === "" || minutes === null) return setError("放送枠は曜日と時刻（例 25:30 または 2530）を両方入れてください");
       const slot = toAirSlot(Number(slotDay), minutes, "manual");
       airSlot = w.airSlot && w.airSlot.weekday === slot.weekday && w.airSlot.minutes === slot.minutes ? w.airSlot : slot;
     }
@@ -913,7 +918,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
         <textarea className="text-input note-input" rows={2} value={w.memo} onChange={(e) => set({ memo: e.target.value })} placeholder="メモ（任意）" aria-label="メモ" />
         {w.legacyNote && <p className="field-hint">移行したときのメモ：{w.legacyNote}</p>}
       </div>
-      {error && <p className="field-error center">{error}</p>}
+      {error && <p ref={errorRef} className="field-error center" role="alert">{error}</p>}
       <button type="button" className="primary-btn wide" disabled={saving} onClick={() => void save()}>
         保存
       </button>

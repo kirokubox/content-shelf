@@ -45,6 +45,12 @@ test("放送枠：日本時間の深夜0〜4時台は前日の24〜28時にす�
   // 日曜 5:00 JST は日曜の朝
   assert.equal(formatAirSlot(airSlotFromUnix(Date.UTC(2026, 10, 21, 20, 0) / 1000)), "日 5:00");
   assert.equal(parseSlotTime("２５：３０"), 1530);
+  // コロン無し（iPhoneの数字キーボード用。v1.5.1）
+  assert.equal(parseSlotTime("2530"), 1530);
+  assert.equal(parseSlotTime("２５３０"), 1530);
+  assert.equal(parseSlotTime("930"), 570);
+  assert.equal(parseSlotTime("25"), null);
+  assert.equal(parseSlotTime("2975"), null);
   assert.equal(parseSlotTime("29:00"), null);
   assert.equal(parseSlotTime("12:75"), null);
   // 0:00〜4:59 のまま入っていたら前日へ寄せる。壊れた値は null

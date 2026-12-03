@@ -313,7 +313,7 @@ export function VolumePickSheet({ work, mode, onClose, onConfirm }: { work: Work
         )}
         <label className="field">
           <span className="field-label">そのほかの巻（番号で）</span>
-          <input className="text-input" inputMode="numeric" value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="例：12, 14-15" />
+          <input className="text-input" value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="例：12, 14-15" />
         </label>
         <ShapeFields shape={shape} onChange={setShape} />
         {error && <p className="field-error">{error}</p>}

@@ -78,6 +78,8 @@ export function convertMangaSeries(s: MangaSeries, now: string): Work {
     },
     edition: s.editionLabel ?? "",
     purchase: { stage, format: stage === "owned" ? rangeMedium : null, store: stage === "owned" ? rangeStore : null },
+    price: null,
+    pricePerVolume: null,
     access,
     accessStore: access === "digital" ? "jump_plus" : null,
     expect: null,

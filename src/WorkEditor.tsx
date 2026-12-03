@@ -6,7 +6,7 @@ import { ACCESS_LABEL, DIGITAL_STORE_LABEL, EDITION_CANDIDATES, expectLabel, sha
 import { SEASON_WORD, addCour, courPeriodOf, defaultVia, formatCour, hasCourIn } from "./courLogic";
 import { viaFromPlace } from "./migrate";
 import { dateKeyFromInput, formatDate, formatDateShort, inputFromDateKey, isDateKey, nowIso, weekdayOf } from "./dateUtils";
-import { DateField, PlaceField, SegRow } from "./formParts";
+import { DateField, PlaceField, SegRow, YenField } from "./formParts";
 import type { PrecisionChoice } from "./formParts";
 import { Icon } from "./Icon";
 import { addCurrentRerun, progressKindOf, withAutoStatus } from "./progressLogic";
@@ -182,9 +182,9 @@ function accessChoices(medium: Medium): { value: Access; label: string }[] | nul
   return null;
 }
 /** 購入の欄を出す種類 */
-/** 購入を持つ種類。円盤は映像作品だけが持つので、イベント（LIVE）には出さない（v0.20.0） */
+/** 購入を持つ種類。円盤は映像作品だけが持つので、イベント（LIVE）には出さない（v0.20.0）。その他は買う物としてのアルバム・本などのため（v1.5.0。形は持たない） */
 function hasPurchase(w: Pick<Work, "medium">): boolean {
-  return w.medium === "manga" || w.medium === "novel" || w.medium === "game" || w.medium === "video";
+  return w.medium === "manga" || w.medium === "novel" || w.medium === "game" || w.medium === "video" || w.medium === "other";
 }
 
 interface VolDateRow {
@@ -445,6 +445,8 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
       partLabel: w.partLabel.trim(),
       purchase: { stage: w.owned && ranges.length > 0 && w.purchase.stage === "none" ? "owned" : w.purchase.stage, format: w.purchase.format, store: w.purchase.format === "digital" ? w.purchase.store : null },
       accessStore: w.access === "digital" ? w.accessStore : null,
+      price: w.medium === "manga" ? null : w.price,
+      pricePerVolume: w.medium === "manga" ? w.pricePerVolume : null,
       expect,
       rounds: isNew && seenBefore ? Math.max(2, w.rounds) : w.rounds,
       progress: kind === "episode" || kind === "volume" ? progress : null,
@@ -738,6 +740,10 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
               </select>
             </label>
           )}
+          {w.purchase.stage !== "none" && w.medium !== "manga" && (
+            <YenField label={w.purchase.stage === "owned" ? "買った価格" : "予定の価格"} value={w.price} onChange={(v) => set({ price: v })} />
+          )}
+          {w.owned && <YenField label="1冊の目安" value={w.pricePerVolume} onChange={(v) => set({ pricePerVolume: v })} hint="まだ買っていない巻の合計（約）に使います" />}
           {w.owned && <RangeRows label="所持の巻" rows={rangeRows} onChange={setRangeRows} />}
           {w.owned && <RangeRows label="予約済の巻" rows={reservedRows} onChange={setReservedRows} />}
           {w.owned && <VolumeDateRows rows={volDateRows} today={today} onChange={setVolDateRows} />}
@@ -774,6 +780,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
             <DateField label={w.medium === "manga" ? "楽しみの日（作品全体）" : expectLabel(w.medium)} value={expectText} precision={expectPrecision} today={today} allowUnknown allowFuture noneLabel="なし" onChange={(v, p) => { setExpectText(v); setExpectPrecision(p); }} />
           )}
           {w.medium === "manga" && <p className="field-hint">新刊の発売日は、購入の欄の「巻ごとの発売日」に入れます。</p>}
+          {w.medium === "live" && <YenField label="価格（チケット代など）" value={w.price} onChange={(v) => set({ price: v })} />}
         </div>
       )}
 

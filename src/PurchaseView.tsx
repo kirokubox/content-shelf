@@ -7,12 +7,12 @@ import { subLabel } from "./courLogic";
 import { formatFuzzy } from "./expectLogic";
 import { SegRow } from "./formParts";
 import { visibleFilterMedia } from "./mediaPrefs";
-import { defaultShape, purchaseList, unboughtVolumes, volumeList, volumesText } from "./purchaseLogic";
+import { defaultShape, purchaseList, purchaseOutlook, unboughtVolumes, volumeList, volumesText } from "./purchaseLogic";
 import { SortControl, useSortPref } from "./SortControl";
 import { ScrollHideBar } from "./ScrollHideBar";
 import { authorKeyOf, effectivePref, releasedOf, sortItems } from "./sortLogic";
 import type { SortScope } from "./sortLogic";
-import type { PurchaseItem, PurchaseTab, Shape } from "./purchaseLogic";
+import type { OutlookEntry, OutlookGroup, PurchaseItem, PurchaseTab, Shape } from "./purchaseLogic";
 import type { DataSet, DigitalStore, Medium, RangeMedium, Work } from "./types";
 import { DIGITAL_STORES, MEDIA } from "./types";
 import { parseRanges, rangesDetailText } from "./WorkEditor";
@@ -37,17 +37,92 @@ export interface PurchaseHandlers {
   onSetStage: (work: Work, stage: "reserved" | "owned") => void;
 }
 
+const yenText = (n: number) => `${n.toLocaleString("ja-JP")}円`;
+
 function itemLine(item: PurchaseItem, tab: PurchaseTab): string {
   const w = item.work;
   if (w.medium === "manga") {
+    // 1冊の目安があれば、巻の数に掛けた「約◯円」を添える（v1.5.0）
+    const about = w.pricePerVolume !== null && item.volumes.length > 0 && tab !== "owned" ? `・約${yenText(w.pricePerVolume * item.volumes.length)}` : "";
     if (tab === "planned") {
       if (item.volumes.length === 0) return "既刊を入れると、まだ買っていない巻が出ます";
-      return `まだ買っていない：${volumesText(item.volumes)}巻（${item.volumes.length}冊）`;
+      return `まだ買っていない：${volumesText(item.volumes)}巻（${item.volumes.length}冊）${about}`;
     }
-    if (tab === "reserved") return item.volumes.length > 0 ? `予約中：${volumesText(item.volumes)}巻` : "予約済み（巻は未設定）";
+    if (tab === "reserved") return item.volumes.length > 0 ? `予約中：${volumesText(item.volumes)}巻${about}` : "予約済み（巻は未設定）";
     return w.owned?.ranges.length ? `${rangesDetailText(w.owned.ranges)}巻` : "持ってる（巻は未設定）";
   }
-  return purchaseFormatText(w.purchase.format, w.purchase.store);
+  return [purchaseFormatText(w.purchase.format, w.purchase.store), w.price !== null ? yenText(w.price) : ""].filter(Boolean).join("・");
+}
+
+const monthLabel = (month: string, today: string) => {
+  const [y, m] = month.split("-").map(Number);
+  return y === Number(today.slice(0, 4)) ? `${m}月` : `${y}年${m}月`;
+};
+
+/** 購入タブの「これからの目安」（v1.5.0）。買う予定と予約済みを合わせた、見るための数字 */
+function OutlookCard({ works, today, onOpen }: { works: readonly Work[]; today: string; onOpen: (w: Work) => void }) {
+  const o = useMemo(() => purchaseOutlook(works, today), [works, today]);
+  const [open, setOpen] = useState<string | null>(null);
+  if (!o.hasTarget) return null;
+  const toggle = (key: string) => setOpen((cur) => (cur === key ? null : key));
+  const nothing = o.months.length === 0 && o.later.total === 0 && o.undated.total === 0 && o.mangaRest.total === 0;
+  const entryText = (e: OutlookEntry) => (e.volumes.length > 0 ? `${volumesText(e.volumes)}巻（${e.volumes.length}冊）・約${yenText(e.amount)}` : yenText(e.amount));
+  const Row = ({ id, label, group, about, count }: { id: string; label: string; group: OutlookGroup; about?: boolean; count?: string }) =>
+    group.entries.length === 0 ? null : (
+      <li className="outlook-item">
+        <button type="button" className="outlook-row" aria-expanded={open === id} onClick={() => toggle(id)}>
+          <span className="outlook-label">{label}</span>
+          <span className="outlook-value">{count ? `${count}・` : ""}{about ? "約" : ""}{yenText(group.total)}</span>
+        </button>
+        {open === id && (
+          <ul className="outlook-detail">
+            {group.entries.map((e, i) => (
+              <li key={`${e.work.id}-${i}`}>
+                <button type="button" className="outlook-entry" onClick={() => onOpen(e.work)}>
+                  <span className="outlook-entry-title">{e.work.title}</span>
+                  <span className="outlook-entry-value">{entryText(e)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </li>
+    );
+  return (
+    <section className="card outlook-card" aria-label="これからの目安">
+      <p className="outlook-head">これからの目安</p>
+      {nothing ? (
+        <p className="muted small">価格を入れると、ここに目安が出ます</p>
+      ) : (
+        <ul className="outlook-list">
+          {o.months.map((m) => <Row key={m.month} id={m.month} label={monthLabel(m.month, today)} group={m} />)}
+          <Row id="later" label="それより先" group={o.later} />
+          <Row id="undated" label="日付なし" group={o.undated} />
+          {o.mangaRest.entries.length > 0 && <li className="outlook-sep" aria-hidden="true" />}
+          <Row id="rest" label="マンガの残りの巻" group={o.mangaRest} about count={`${o.mangaRest.volumeCount}冊`} />
+        </ul>
+      )}
+      {o.missing.length > 0 && (
+        <div className="outlook-missing">
+          <button type="button" className="outlook-row muted-row" aria-expanded={open === "missing"} onClick={() => toggle("missing")}>
+            <span className="outlook-label">価格が入っていないもの</span>
+            <span className="outlook-value">{o.missing.length}件</span>
+          </button>
+          {open === "missing" && (
+            <ul className="outlook-detail">
+              {o.missing.map((w) => (
+                <li key={w.id}>
+                  <button type="button" className="outlook-entry" onClick={() => onOpen(w)}>
+                    <span className="outlook-entry-title">{w.title}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
+  );
 }
 
 function PurchaseRow({ item, tab, today, handlers }: { item: PurchaseItem; tab: PurchaseTab; today: string; handlers: PurchaseHandlers }) {
@@ -131,6 +206,7 @@ export function PurchaseView({ data, today, handlers, enabledMedia }: { data: Da
         </div>
       )}
       </ScrollHideBar>
+      {tab !== "owned" && <OutlookCard works={data.works} today={today} onOpen={handlers.onOpen} />}
       {shown.length === 0 ? (
         <div className="empty"><p>{EMPTY[tab]}</p></div>
       ) : (

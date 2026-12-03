@@ -37,6 +37,8 @@ export function emptyWork(medium: Medium, now: string = nowIso()): Work {
     owned: medium === "manga" ? { known: false, ranges: [], reserved: [], place: null, volumeDates: [] } : null,
     edition: "",
     purchase: { stage: "none", format: null, store: null },
+    price: null,
+    pricePerVolume: null,
     access: null,
     accessStore: null,
     expect: null,

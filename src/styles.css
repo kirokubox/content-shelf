@@ -760,3 +760,28 @@ select.text-input { padding: 0 var(--kb-space-2); }
 .records-tools .count-line { white-space: nowrap; }
 .records-right { flex-wrap: wrap; justify-content: flex-end; row-gap: var(--kb-space-1); min-width: 0; }
 .records-right .chip.mini { padding: 0 var(--kb-space-2); }
+
+/* 円の金額の欄（v1.5.0） */
+.yen-input { display: flex; align-items: center; gap: var(--kb-space-2); }
+.yen-input .text-input { flex: 1; text-align: right; }
+.yen-unit { color: var(--kb-text-2); font-size: var(--kb-fs-s); }
+
+/* 購入タブの「これからの目安」（v1.5.0） */
+.outlook-card { margin: 0 0 var(--kb-space-3); padding: var(--kb-space-3) var(--kb-space-4); }
+.card p.outlook-head { margin: 0 0 var(--kb-space-1); font-size: var(--kb-fs-s); color: var(--kb-text-2); font-weight: 600; }
+.outlook-list, .outlook-detail { list-style: none; margin: 0; padding: 0; }
+.outlook-row, .outlook-entry {
+  display: flex; width: 100%; align-items: baseline; justify-content: space-between; gap: var(--kb-space-3);
+  background: none; border: 0; padding: 6px 0; font: inherit; color: var(--kb-text); text-align: left; cursor: pointer;
+}
+.outlook-row { min-height: 36px; }
+.outlook-label { font-size: var(--kb-fs-m); }
+.outlook-value { font-variant-numeric: tabular-nums; white-space: nowrap; font-size: var(--kb-fs-m); }
+.outlook-row[aria-expanded="true"] .outlook-label { color: var(--kb-accent); }
+.outlook-detail { padding: 0 0 var(--kb-space-2) var(--kb-space-3); border-left: 2px solid var(--kb-line); margin-bottom: var(--kb-space-1); }
+.outlook-entry { padding: 4px 0; font-size: var(--kb-fs-s); color: var(--kb-text-2); }
+.outlook-entry-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.outlook-entry-value { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.outlook-sep { border-top: 1px solid var(--kb-line); margin: var(--kb-space-1) 0; }
+.outlook-missing { border-top: 1px solid var(--kb-line); margin-top: var(--kb-space-1); }
+.muted-row .outlook-label, .muted-row .outlook-value { color: var(--kb-text-2); font-size: var(--kb-fs-s); }

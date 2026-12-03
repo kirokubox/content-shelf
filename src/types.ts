@@ -145,6 +145,10 @@ export interface Work extends Base {
   edition: string;
   /** 購入（段階と形）。ゆきとの関係（status）とは別 */
   purchase: Purchase;
+  /** 価格（円。マンガ以外。買う予定・予約済みなら予定の価格、持ってるなら買った価格。イベントはチケット代など。v1.5.0） */
+  price: number | null;
+  /** マンガの1冊の目安（円。v1.5.0） */
+  pricePerVolume: number | null;
   /** 読む・見る手段（紙・電子・漫喫・配信） */
   access: Access;
   /** access が digital のときの2段目（v0.17.0） */

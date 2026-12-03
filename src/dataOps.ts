@@ -77,6 +77,11 @@ function normCours(v: unknown): Cour[] {
   return out;
 }
 
+/** 円の金額（0以上の整数）。数でない・負の数は null（v1.5.0） */
+export function yen(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.round(v) : null;
+}
+
 /** 版2の作品に、足りない項目を補う（版1の作品は先に migrate.ts で移し替える） */
 export function normalizeWork(w: Work): Work {
   const x = w as unknown as Record<string, unknown>;
@@ -98,6 +103,8 @@ export function normalizeWork(w: Work): Work {
       format,
       store: legacyKindle ? "kindle" : format === "digital" ? store(purchase.store) : null,
     },
+    price: w.medium === "manga" ? null : yen(x.price),
+    pricePerVolume: w.medium === "manga" ? yen(x.pricePerVolume) : null,
     access: acc.access,
     accessStore: acc.accessStore,
     expect: normFuzzyDate(x.expect),

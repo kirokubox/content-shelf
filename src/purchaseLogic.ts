@@ -226,3 +226,112 @@ export function purchaseList(works: readonly Work[], tab: PurchaseTab, today: st
     return a.work.createdAt.localeCompare(b.work.createdAt);
   });
 }
+
+// ---------- これからの目安（v1.5.0） ----------
+// 管理ではなく、見るための数字。日付のある予定（月ごと）と、いつ買うか決まっていないマンガの残りの巻（別枠）は混ぜない
+
+export interface OutlookEntry {
+  work: Work;
+  /** 金額（円） */
+  amount: number;
+  /** マンガ：数えた巻。単巻は空 */
+  volumes: number[];
+}
+
+export interface OutlookGroup {
+  total: number;
+  entries: OutlookEntry[];
+}
+
+export interface PurchaseOutlook {
+  /** 今月から6か月ぶん（金額のある月だけ。YYYY-MM の昇順） */
+  months: (OutlookGroup & { month: string })[];
+  /** 7か月目から */
+  later: OutlookGroup;
+  /** 楽しみの日が無い・年だけ（マンガは予約中で日付の無い巻） */
+  undated: OutlookGroup;
+  /** マンガの買っていない巻で日付の無いもの */
+  mangaRest: OutlookGroup & { volumeCount: number };
+  /** 対象なのに価格（マンガは1冊の目安）が無い作品 */
+  missing: Work[];
+  /** 対象の作品が1件でもあるか */
+  hasTarget: boolean;
+}
+
+const OUTLOOK_MONTHS = 6;
+
+function addMonths(month: string, n: number): string {
+  const [y, m] = month.split("-").map(Number);
+  const i = y * 12 + (m - 1) + n;
+  return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
+}
+
+/** 楽しみの日を入れる月。日・月だけの日付だけ（年だけ・無しは null）。今月より前は今月 */
+function outlookMonth(d: FuzzyDate | null, thisMonth: string): string | null {
+  if (!d || d.precision === "year") return null;
+  const m = d.date.slice(0, 7);
+  return m < thisMonth ? thisMonth : m;
+}
+
+/** 購入タブの「これからの目安」。対象は買う予定と予約済みの一覧に出ている作品（イベントは出ないので入らない） */
+export function purchaseOutlook(works: readonly Work[], today: string): PurchaseOutlook {
+  const thisMonth = today.slice(0, 7);
+  const lastMonth = addMonths(thisMonth, OUTLOOK_MONTHS - 1);
+  const monthMap = new Map<string, OutlookEntry[]>();
+  const later: OutlookEntry[] = [];
+  const undated: OutlookEntry[] = [];
+  const rest: OutlookEntry[] = [];
+  const missing = new Map<string, Work>();
+  const seen = new Set<string>();
+  let hasTarget = false;
+
+  const putDated = (month: string, entry: OutlookEntry) => {
+    if (month > lastMonth) later.push(entry);
+    else monthMap.set(month, [...(monthMap.get(month) ?? []), entry]);
+  };
+
+  const items = [...purchaseList(works, "planned", today), ...purchaseList(works, "reserved", today)];
+  for (const { work } of items) {
+    if (seen.has(work.id)) continue;
+    seen.add(work.id);
+    hasTarget = true;
+    if (work.medium !== "manga") {
+      if (work.price === null) { missing.set(work.id, work); continue; }
+      const entry = { work, amount: work.price, volumes: [] };
+      const month = outlookMonth(workExpect(work), thisMonth);
+      if (month) putDated(month, entry);
+      else undated.push(entry);
+      continue;
+    }
+    // マンガ：予約中の巻と買う予定の巻。巻ごとの楽しみの日があれば月ごと、無ければ予約中は日付なし・買う予定は残りの巻
+    const per = work.pricePerVolume;
+    const reserved = volumeList(work.owned?.reserved);
+    const planned = purchaseItem(work, "planned", today) ? unboughtVolumes(work) : [];
+    if (reserved.length + planned.length === 0) continue;
+    if (per === null) { missing.set(work.id, work); continue; }
+    const dateOf = new Map((work.owned?.volumeDates ?? []).map((v) => [v.volume, v.date]));
+    const byMonth = new Map<string, number[]>();
+    const undatedReserved: number[] = [];
+    const undatedPlanned: number[] = [];
+    for (const [vols, undatedBucket] of [[reserved, undatedReserved], [planned, undatedPlanned]] as const) {
+      for (const v of vols) {
+        const month = outlookMonth(dateOf.get(v) ?? null, thisMonth);
+        if (month) byMonth.set(month, [...(byMonth.get(month) ?? []), v]);
+        else undatedBucket.push(v);
+      }
+    }
+    for (const [month, vols] of byMonth) putDated(month, { work, amount: per * vols.length, volumes: vols });
+    if (undatedReserved.length) undated.push({ work, amount: per * undatedReserved.length, volumes: undatedReserved });
+    if (undatedPlanned.length) rest.push({ work, amount: per * undatedPlanned.length, volumes: undatedPlanned });
+  }
+
+  const group = (entries: OutlookEntry[]): OutlookGroup => ({ total: entries.reduce((s, e) => s + e.amount, 0), entries });
+  return {
+    months: [...monthMap.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([month, entries]) => ({ month, ...group(entries) })),
+    later: group(later),
+    undated: group(undated),
+    mangaRest: { ...group(rest), volumeCount: rest.reduce((s, e) => s + e.volumes.length, 0) },
+    missing: [...missing.values()],
+    hasTarget,
+  };
+}

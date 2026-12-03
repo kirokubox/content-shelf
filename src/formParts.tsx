@@ -88,3 +88,26 @@ export function PlaceField({ medium, value, onChange }: { medium: Medium; value:
     </label>
   );
 }
+
+/** 円の金額の欄（整数・0以上。空は null。3桁区切りで表示。v1.5.0） */
+export function YenField({ label, value, onChange, hint }: { label: string; value: number | null; onChange: (v: number | null) => void; hint?: string }) {
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      <span className="yen-input">
+        <input
+          className="text-input"
+          inputMode="numeric"
+          value={value === null ? "" : value.toLocaleString("ja-JP")}
+          onChange={(e) => {
+            const digits = e.target.value.replace(/[^0-9０-９]/g, "").replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+            onChange(digits === "" ? null : Math.min(Number(digits), 99_999_999));
+          }}
+          placeholder="−"
+        />
+        <span className="yen-unit">円</span>
+      </span>
+      {hint && <span className="field-hint">{hint}</span>}
+    </label>
+  );
+}

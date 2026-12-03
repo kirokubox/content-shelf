@@ -57,6 +57,8 @@ export function buildMarkdown(data: DataSet, exportedAt: string, range?: { from:
       if (w.clearLevel) head.push(CLEAR_LABEL[w.clearLevel]);
       const fmt = purchaseFormatText(w.purchase.format, w.purchase.store);
       if (w.purchase.stage !== "none") head.push(`購入：${PURCHASE_STAGE_LABEL[w.purchase.stage]}${fmt ? `（${fmt}）` : ""}`);
+      if (w.price !== null) head.push(`価格：${w.price}円`);
+      if (w.pricePerVolume !== null) head.push(`1冊の目安：${w.pricePerVolume}円`);
       if (w.access) head.push(`${w.medium === "manga" ? "読む手段" : "見る手段"}：${accessText(w.access, w.accessStore)}`);
       const expect = workExpect(w);
       if (expect) head.push(`${expectLabel(w.medium)}：${fuzzyKey(expect)}`);

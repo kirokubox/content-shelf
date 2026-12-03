@@ -128,8 +128,11 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
   // 週刊誌：記録の並びを年ごとに区切る（データは変えない）
   const yearOf = (l: Log) => l.date.slice(0, 4);
   const doneAt = kind !== "none" && work.status === "done" && work.completedAt ? work.completedAt : null;
-  const hasWorkFacts = Boolean(schedule || work.airSlot || work.workState || expect || work.partLabel || showCours || work.access || work.edition || work.platform || work.clearLevel || doneAt);
-  const hasBuyFacts = Boolean(purchaseText || work.owned?.ranges.length || work.buying || work.owned?.reserved.length || gaps.count > 0 || placeText || volumeDates.length);
+  const hasWorkFacts = Boolean(schedule || work.airSlot || work.workState || expect || work.partLabel || showCours || work.access || work.edition || work.platform || work.clearLevel || doneAt || (work.medium === "live" && work.price !== null));
+  const priceText = work.price !== null ? `${work.price.toLocaleString("ja-JP")}円` : null;
+  const priceLabel = work.purchase.stage === "owned" ? "買った価格" : work.purchase.stage === "none" ? "価格" : "予定の価格";
+  const perVolumeText = work.pricePerVolume !== null ? `${work.pricePerVolume.toLocaleString("ja-JP")}円` : null;
+  const hasBuyFacts = Boolean(purchaseText || (work.medium !== "live" && priceText) || perVolumeText || work.owned?.ranges.length || work.buying || work.owned?.reserved.length || gaps.count > 0 || placeText || volumeDates.length);
   const hasInfoCard = hasWorkFacts || hasBuyFacts || work.medium === "manga" || people.length > 0 || Boolean(linkedWorks && linkedWorks.works.length > 0) || Boolean(work.memo);
   const heroFlags = [
     isWaitingForNewVolume(work, today) ? "新刊待ち" : "",
@@ -249,6 +252,7 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
               { label: "放送枠", value: work.airSlot ? `${formatAirSlot(work.airSlot)}${work.airSlot.source === "anilist" ? "（AniList）" : ""}` : null },
               { label: "作品", value: work.workState ? workStateWord(work.medium, work.workState) : null },
               { label: expectLabel(work.medium), value: expect ? formatFuzzy(expect, today) : null },
+              { label: "価格", value: work.medium === "live" ? priceText : null },
               { label: "期・編・巻", value: work.partLabel },
               { label: "クール", value: showCours ? work.cours.map(formatCour).join("、") : null },
               { label: "休みの週", value: schedule && schedule.skipDates.length > 0 ? [...schedule.skipDates].sort().map((x) => formatDateShort(x)).join("、") : null },
@@ -268,6 +272,8 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
           <Facts
             items={[
               { label: "購入", value: purchaseText },
+              { label: priceLabel, value: work.medium !== "live" ? priceText : null },
+              { label: "1冊の目安", value: perVolumeText },
               { label: "所持の巻", value: work.owned?.ranges.length ? `${rangesDetailText(work.owned.ranges)}巻` : null },
               { label: "新刊", value: work.buying ? (unbought.length > 0 ? `続きの巻も買う・まだ買っていない ${volumesText(unbought)}巻` : "続きの巻も買う・買い終わっている") : null },
               { label: "予約済の巻", value: work.owned?.reserved.length ? `${rangesText(work.owned.reserved)}巻` : null },

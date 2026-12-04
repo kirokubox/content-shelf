@@ -7,10 +7,11 @@ interface SheetProps {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  className?: string;
 }
 
 /** 下から出るシート。選択肢・確認・短い入力で使う（段階3の入力でも使う形） */
-export function BottomSheet({ title, onClose, children }: SheetProps) {
+export function BottomSheet({ title, onClose, children, className = "" }: SheetProps) {
   const backdrop = useBackdropClose(onClose);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -22,9 +23,9 @@ export function BottomSheet({ title, onClose, children }: SheetProps) {
 
   return (
     <div className="sheet-backdrop" {...backdrop}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={title}>
+      <div className={`sheet ${className}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="sheet-head">
-          <h2>{title}</h2>
+          <h2>{title.includes("：") ? <>{title.slice(0, title.lastIndexOf("："))}<span className="nw">{title.slice(title.lastIndexOf("："))}</span></> : title}</h2>
         </div>
         {children}
       </div>
@@ -79,6 +80,7 @@ interface ConfirmProps {
   title: string;
   message: string;
   confirmLabel: string;
+  cancelLabel?: string;
   danger?: boolean;
   busy?: boolean;
   onConfirm: () => void;
@@ -86,13 +88,13 @@ interface ConfirmProps {
 }
 
 /** 確認のシート */
-export function ConfirmSheet({ title, message, confirmLabel, danger, busy, onConfirm, onClose }: ConfirmProps) {
+export function ConfirmSheet({ title, message, confirmLabel, cancelLabel = "やめる", danger, busy, onConfirm, onClose }: ConfirmProps) {
   return (
     <BottomSheet title={title} onClose={onClose}>
       <p className="sheet-message">{message}</p>
       <div className="sheet-actions">
         <button type="button" className="secondary-btn" disabled={busy} onClick={onClose}>
-          やめる
+          {cancelLabel}
         </button>
         <button type="button" className={danger ? "danger-btn" : "primary-btn"} disabled={busy} onClick={onConfirm}>
           {confirmLabel}

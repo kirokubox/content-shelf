@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Icon } from "./Icon";
 
 /** 全画面で重ねる画面（詳細・入力・検索・設定）。左上に戻る、右上に操作 */
-export function Screen({ title, onBack, actions, children }: { title: string; onBack: () => void; actions?: ReactNode; children: ReactNode }) {
+export function Screen({ title, onBack, actions, footer, children }: { title: string; onBack: () => void; actions?: ReactNode; footer?: ReactNode; children: ReactNode }) {
   return (
     <div className="screen-overlay" role="dialog" aria-label={title}>
       <header className="topbar">
@@ -12,7 +12,8 @@ export function Screen({ title, onBack, actions, children }: { title: string; on
         <h1 className="topbar-title">{title}</h1>
         {actions}
       </header>
-      <div className="content">{children}</div>
+      <div className={`content${footer ? " with-footer" : ""}`}>{children}</div>
+      {footer && <div className="screen-footer">{footer}</div>}
     </div>
   );
 }
@@ -39,7 +40,7 @@ export function MoreMenu({ open, onToggle, items }: { open: boolean; onToggle: (
                   it.onClick();
                 }}
               >
-                {it.label}
+                {it.label.includes("（") ? <>{it.label.slice(0, it.label.indexOf("（"))}<span className="nw">{it.label.slice(it.label.indexOf("（"))}</span></> : it.label}
               </button>
             ))}
           </div>

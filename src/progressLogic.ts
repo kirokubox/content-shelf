@@ -82,6 +82,14 @@ export function nextIssue(work: Work, today: string): string | null {
   return list.length > 0 ? list[0] : null;
 }
 
+/** いま進められる作品だけ、詳細の「次の○を記録」を出す。 */
+export function canStepNow(work: Work, today: string): boolean {
+  const kind = progressKindOf(work);
+  if (kind === "none" || work.status === "done" || work.workState === "upcoming") return false;
+  if (kind === "issue") return nextIssue(work, today) !== null;
+  return unconsumedCount(work, today) !== 0;
+}
+
 export interface StepResult {
   work: Work;
   /** 作る記録の中身（id などは呼び出し側で付ける） */

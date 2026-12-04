@@ -3,6 +3,7 @@ import { subLabel } from "./courLogic";
 import { CoverImg } from "./CoverImg";
 import { ACCESS_LABEL, LONG_PRESS_MS, UNIT_LABEL, mediumTag } from "./constants";
 import { expectVerb, formatFuzzy, workExpect } from "./expectLogic";
+import { InlineUnits, NoWrap } from "./InlineUnits";
 import { formatDateShort, isoToDateKey } from "./dateUtils";
 import { Icon } from "./Icon";
 import { formatAirSlot } from "./airSlot";
@@ -79,9 +80,9 @@ export function WorkCard({ work, today, onOpen, onStep, onStepWithDate, onFinish
               幅が足りないときは末尾が「…」で切れるので、いちばん大事な「あと何話」を最新より先に置く（v0.21.1） */}
           <span className="work-sub">
             <span className="meta-line">
-              {[mediumTag(work), position].filter(Boolean).join("・")}
-              {showLeft && <span className="left-note">・あと{unconsumed}{UNIT_LABEL[kind]}</span>}
-              {latest && `・${latest}`}
+              <InlineUnits text={[mediumTag(work), position].filter(Boolean).join("・")} />
+              {showLeft && <span className="left-note">・<NoWrap>あと{unconsumed}{UNIT_LABEL[kind]}</NoWrap></span>}
+              {latest && <>・<InlineUnits text={latest} /></>}
             </span>
           </span>
           {/* 3行目：日付と、その作品だけの目印 */}
@@ -89,9 +90,9 @@ export function WorkCard({ work, today, onOpen, onStep, onStepWithDate, onFinish
             <span className="meta-line">
               {/* 予定の作品は「いつ登録したか」、それ以外は最後に触った日 */}
               {work.status === "wish" ? `登録 ${formatDateShort(isoToDateKey(work.createdAt))}` : `最終 ${formatDateShort(isoToDateKey(work.touchedAt))}`}
-              {notes.length > 0 && `・${notes.join("・")}`}
-              {expect && <span className="expect-note">・{expectVerb(work.medium)} {formatFuzzy(expect, today)}</span>}
-              {gaps.count > 0 && <span className="gap-note">・抜け {gaps.count}巻</span>}
+              {notes.map((note, i) => <span key={i}>・{note.includes(":") ? <NoWrap>{note}</NoWrap> : <InlineUnits text={note} />}</span>)}
+              {expect && <span className="expect-note">・{expectVerb(work.medium)} <NoWrap>{formatFuzzy(expect, today)}</NoWrap></span>}
+              {gaps.count > 0 && <span className="gap-note">・<NoWrap>抜け {gaps.count}巻</NoWrap></span>}
             </span>
           </span>
         </button>

@@ -64,7 +64,7 @@ export function monthlyCounts(data: DataSet, year: string): number[] {
   const out = Array.from({ length: 12 }, () => 0);
   const { logs } = liveLogs(data);
   for (const l of logs) {
-    if (l.date.slice(0, 4) !== year || l.datePrecision === "year") continue;
+    if (l.datePrecision === "unknown" || l.date.slice(0, 4) !== year || l.datePrecision === "year") continue;
     out[Number(l.date.slice(5, 7)) - 1] += 1;
   }
   return out;
@@ -208,7 +208,7 @@ export function monthSummary(data: DataSet, month: string): MonthSummary {
   let totalLogs = 0;
   const inPeriod: Log[] = [];
   for (const l of logs) {
-    if (l.date.slice(0, 7) !== month || l.datePrecision === "year") continue;
+    if (l.datePrecision === "unknown" || l.date.slice(0, 7) !== month || l.datePrecision === "year") continue;
     totalLogs += 1;
     inPeriod.push(l);
     const cur = map.get(l.workId);

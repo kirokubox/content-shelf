@@ -292,7 +292,10 @@ button.setting-row:active { background: var(--kb-surface-2); }
 @keyframes sheet-in { from { opacity: 0; transform: translateY(24px); } }
 .sheet-head h2 { margin: 0 0 var(--kb-space-3); font-size: var(--kb-fs-l); }
 .sheet-message { margin: 0 0 var(--kb-space-4); line-height: 1.6; font-size: var(--kb-fs-m); }
-.sheet-actions { display: flex; justify-content: flex-end; gap: var(--kb-space-2); margin-top: var(--kb-space-4); }
+.sheet-actions { position: sticky; bottom: calc(-1 * var(--kb-space-4) - env(safe-area-inset-bottom)); z-index: 1; display: flex; justify-content: flex-end; gap: var(--kb-space-2); margin: var(--kb-space-4) calc(-1 * var(--kb-space-4)) calc(-1 * var(--kb-space-4) - env(safe-area-inset-bottom)); padding: var(--kb-space-2) var(--kb-space-4) calc(var(--kb-space-2) + env(safe-area-inset-bottom)); background: var(--kb-surface); border-top: 1px solid var(--kb-line); }
+.log-input-sheet { display: flex; flex-direction: column; overflow: hidden; }
+.log-input-sheet > .form { flex: 1; min-height: 0; overflow-y: auto; }
+.log-input-sheet > .sheet-actions { position: static; flex: none; }
 .choice-list { list-style: none; margin: 0 calc(-1 * var(--kb-space-4)); padding: 0; }
 .choice {
   width: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--kb-space-3); min-height: 52px; padding: var(--kb-space-2) var(--kb-space-4);
@@ -355,6 +358,9 @@ textarea.text-input { font: inherit; resize: vertical; line-height: 1.6; padding
   padding-top: env(safe-area-inset-top); animation: fade-in var(--kb-dur) var(--kb-ease);
 }
 .screen-overlay .topbar-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.screen-footer { position: sticky; bottom: 0; z-index: 1; flex: none; padding: var(--kb-space-2) var(--kb-space-4) calc(var(--kb-space-2) + env(safe-area-inset-bottom)); background: var(--kb-surface); border-top: 1px solid var(--kb-line); }
+.screen-footer .primary-btn { width: 100%; }
+.screen-overlay .content.with-footer { padding-bottom: calc(var(--kb-space-4) + 56px); }
 
 /* 見出しを押すとタブへ */
 .link-head { width: 100%; border: 0; background: transparent; text-align: left; color: var(--kb-text); }
@@ -541,6 +547,7 @@ button.star { min-width: 36px; min-height: 36px; align-items: center; justify-co
 .three-col { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--kb-space-2); }
 .three-col .text-input, .two-col .text-input { min-width: 0; }
 .add-btn { flex: none; width: 40px; min-height: 40px !important; padding: 0 !important; }
+.skip-date-add { width: 44px; min-height: 44px !important; color: var(--kb-accent-strong); }
 .form-stack { display: flex; flex-direction: column; gap: var(--kb-space-2); }
 .toggle-text { display: flex; flex-direction: column; gap: 2px; }
 .form.compact input[type="date"].text-input { padding: 0 var(--kb-space-2); }
@@ -565,7 +572,7 @@ button.star { min-width: 36px; min-height: 36px; align-items: center; justify-co
 .progress-box { margin-top: var(--kb-space-3); padding: var(--kb-space-3); border-radius: var(--kb-radius-m); background: var(--kb-surface-2); }
 .progress-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--kb-space-2); font-size: var(--kb-fs-m); }
 .progress-now strong { font-size: 1.5rem; margin-right: 2px; font-variant-numeric: tabular-nums; }
-.progress-left { flex: none; color: var(--kb-accent-strong); font-weight: 700; font-size: var(--kb-fs-s); }
+.progress-left { flex: none; color: var(--kb-accent-strong); font-weight: 700; font-size: var(--kb-fs-s); white-space: nowrap; }
 .progress-bar { height: 6px; margin-top: var(--kb-space-2); border-radius: 3px; background: var(--kb-line); overflow: hidden; }
 .progress-bar span { display: block; height: 100%; border-radius: 3px; background: var(--kb-accent); }
 .card .progress-note { margin: var(--kb-space-1) 0 0; color: var(--kb-text-2); font-size: var(--kb-fs-xs); }
@@ -607,7 +614,13 @@ ol.setlist { margin: 0; padding-left: 1.6em; line-height: 1.8; font-size: var(--
 .status-pill.s-original { background: #e8eef9; color: #2f4f86; }
 .original-tag { background: #e8eef9; color: #2f4f86; }
 .date-label { display: flex; align-items: center; justify-content: space-between; gap: var(--kb-space-1); }
-.precision-select { border: 0; background: transparent; color: var(--kb-accent-strong); font: inherit; font-size: 1rem; font-weight: 700; padding: 0; }
+.precision-select { min-height: 36px; border: 1px solid var(--kb-line); border-radius: var(--kb-radius-s); background: var(--kb-surface); color: var(--kb-accent-strong); font: inherit; font-size: 1rem; font-weight: 700; padding: 0 var(--kb-space-2); }
+.date-input-wrap { position: relative; display: block; min-width: 0; width: 100%; }
+.date-input-wrap .text-input { display: block; width: 100%; min-width: 0; font-size: 16px; }
+.date-input-wrap input[type="date"], .date-input-wrap input[type="month"] { min-width: 0; }
+.date-input-wrap.is-empty input::-webkit-datetime-edit { opacity: 0; }
+.date-input-placeholder { position: absolute; top: 50%; left: var(--kb-space-3); transform: translateY(-50%); color: var(--kb-text-3); pointer-events: none; font-size: 16px; }
+.nw { white-space: nowrap; }
 .placeholder-box { display: flex; align-items: center; color: var(--kb-text-3); background: var(--kb-surface-2); border-color: transparent; }
 select.text-input { padding: 0 var(--kb-space-2); }
 
@@ -648,6 +661,14 @@ select.text-input { padding: 0 var(--kb-space-2); }
 
 /* 巻の範囲の行・クールの追加・年の見出し（v0.16.0） */
 .range-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 1.3fr) auto; align-items: center; gap: var(--kb-space-1); margin-bottom: var(--kb-space-1); }
+.volume-date-row { grid-template-columns: 56px 64px minmax(160px, 1fr) 36px; }
+.volume-date-row > * { min-width: 0; }
+.volume-date-row .icon-btn { min-width: 36px; width: 36px; }
+.volume-date-row input[type="date"], .volume-date-row input[type="month"] { width: 100%; font-size: 16px; }
+@media (max-width: 359px) {
+  .volume-date-row { grid-template-columns: 56px 64px 1fr 36px; }
+  .volume-date-row .date-input-wrap, .volume-date-row > input[aria-label$="発売年"] { grid-column: 1 / -2; grid-row: 2; }
+}
 .range-sep { color: var(--kb-text-3); }
 .cour-add { display: grid; grid-template-columns: 4.5em minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--kb-space-2); align-items: center; }
 .year-head { padding: var(--kb-space-2) var(--kb-space-3); font-size: var(--kb-fs-s); font-weight: 700; color: var(--kb-text-2); background: var(--kb-surface-2); }

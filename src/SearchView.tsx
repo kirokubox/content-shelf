@@ -145,7 +145,7 @@ export function SearchView({ data, onBack, onOpen, onOpenPerson, onOpenFranchise
                       <span className="list-sub">
                         <span className="medium-tag">{mediumTag(h.work)}</span>
                         {workStatusWord(h.work, h.work.status)}
-                        {ownedGapSummary(h.work).count > 0 && <span className="gap-note">抜け {ownedGapSummary(h.work).count}巻</span>}
+                        {ownedGapSummary(h.work).count > 0 && <span className="gap-note nw">抜け {ownedGapSummary(h.work).count}巻</span>}
                       </span>
                       {h.logs.slice(0, 2).map((l) => (
                         <span key={l.id} className="list-sub wrap note-excerpt">

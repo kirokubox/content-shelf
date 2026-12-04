@@ -5,8 +5,9 @@ import { canAddCurrentRerun, formatCour, subLabel, viaPlaceText } from "./courLo
 import { formatDate, formatDateShort, formatLogDate, isoToDateKey, weekdayOf } from "./dateUtils";
 import { Icon } from "./Icon";
 import { LogPhotos } from "./LogPhotos";
-import { availableCount, isTsundoku, isWaitingForNewVolume, latestLabel, isWeeklyManga, ownedGapSummary, ownedVolumesText, progressKindOf, roundsLabel, unconsumedCount } from "./progressLogic";
+import { availableCount, canStepNow, isTsundoku, isWaitingForNewVolume, latestLabel, isWeeklyManga, ownedGapSummary, ownedVolumesText, progressKindOf, roundsLabel, unconsumedCount } from "./progressLogic";
 import { formatFuzzy, workExpect } from "./expectLogic";
+import { InlineUnits, NoWrap } from "./InlineUnits";
 import { unboughtVolumes, volumesText } from "./purchaseLogic";
 import { MoreMenu, Screen, Stars } from "./Screen";
 import type { Franchise, Log, Person, Work, WorkStatus } from "./types";
@@ -56,7 +57,7 @@ function Facts({ items }: { items: FactItem[] }) {
       {shown.map((x) => (
         <div key={x.label} className={`fact${x.value.length > 12 ? " wide" : ""}`}>
           <dt>{x.label}</dt>
-          <dd>{x.value}</dd>
+          <dd>{x.label === "放送枠" ? <NoWrap>{x.value}</NoWrap> : <InlineUnits text={x.value} />}</dd>
         </div>
       ))}
     </dl>
@@ -126,7 +127,7 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
   const volumeDates = work.owned?.volumeDates ?? [];
   const showCours = work.cours.length > 0;
   // 週刊誌：記録の並びを年ごとに区切る（データは変えない）
-  const yearOf = (l: Log) => l.date.slice(0, 4);
+  const yearOf = (l: Log) => l.datePrecision === "unknown" ? "日付不明" : l.date.slice(0, 4);
   const doneAt = kind !== "none" && work.status === "done" && work.completedAt ? work.completedAt : null;
   const hasWorkFacts = Boolean(schedule || work.airSlot || work.workState || expect || work.partLabel || showCours || work.access || work.edition || work.platform || work.clearLevel || doneAt || (work.medium === "live" && work.price !== null));
   const priceText = work.price !== null ? `${work.price.toLocaleString("ja-JP")}円` : null;
@@ -170,7 +171,7 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
               <span className={`status-pill s-${work.status}`}>{workStatusWord(work, work.status)}</span>
             </div>
             {/* 状態以外の目印は札にせず、1行の文字で（v0.21.0） */}
-            {heroFlags.length > 0 && <p className="hero-flags">{heroFlags.join("・")}</p>}
+            {heroFlags.length > 0 && <p className="hero-flags"><InlineUnits text={heroFlags.join("・")} /></p>}
             {franchise && (
               <button type="button" className="hero-link" onClick={() => onOpenFranchise(franchise)}>
                 シリーズ：{franchise.title} <Icon name="chevron-right" size={14} />
@@ -210,10 +211,12 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
             <button type="button" className="primary-btn wide-btn" onClick={() => onAddLog("view", true)}>
               読み終えた（記録を書く）
             </button>
-          ) : kind !== "none" && work.status !== "done" ? (
+          ) : canStepNow(work, today) ? (
             <button type="button" className="primary-btn wide-btn" onClick={() => onStep(work)}>
               <Icon name="plus" size={18} /> 次の{unit}を記録
             </button>
+          ) : kind !== "none" && work.status !== "done" ? (
+            <p className="muted small step-wait">{work.workState === "upcoming" ? expect ? `${expectLabel(work.medium)}は ${formatFuzzy(expect, today)}です` : "発売・放送を待っています" : kind === "issue" ? "次の号が出たら、ここから記録できます" : `新しい${unit}が出たら、ここから記録できます`}</p>
           ) : readingNovel ? (
             <button type="button" className="primary-btn wide-btn" onClick={() => onAddLog("view", true)}>
               読み終えた（記録を書く）
@@ -349,7 +352,7 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
           <ul className="list">
             {sorted.map((l, i) => (
               <li key={l.id}>
-                {work.medium === "magazine" && (i === 0 || yearOf(sorted[i - 1]) !== yearOf(l)) && <p className="year-head">{yearOf(l)}年</p>}
+                {work.medium === "magazine" && (i === 0 || yearOf(sorted[i - 1]) !== yearOf(l)) && <p className="year-head">{yearOf(l)}{yearOf(l) === "日付不明" ? "" : "年"}</p>}
                 <button type="button" className="list-row" onClick={() => onEditLog(l)}>
                   <span className="list-main">
                     <span className="list-name">

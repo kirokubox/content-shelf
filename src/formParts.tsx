@@ -1,5 +1,6 @@
 // 入力画面と記録のシートで使う部品（セグメント・日付の細かさ・どこで）
 import type { DatePrecision, Medium } from "./types";
+import type { InputHTMLAttributes } from "react";
 
 /** 横並びの選択（セグメント）。項目名は左に置いて縦を短くする。allowClear なら選択中をもう一度押すと外す */
 export function SegRow<T>({ label, value, choices, onChange, clearValue }: { label: string; value: T; choices: readonly { value: T; label: string }[]; onChange: (v: T) => void; clearValue?: T }) {
@@ -28,7 +29,7 @@ export function SegRow<T>({ label, value, choices, onChange, clearValue }: { lab
 export type PrecisionChoice = DatePrecision | "none";
 
 const PRECISIONS: { value: PrecisionChoice; label: string }[] = [
-  { value: "day", label: "日付" },
+  { value: "day", label: "年月日" },
   { value: "month", label: "年月" },
   { value: "year", label: "年だけ" },
   { value: "unknown", label: "日付不明" },
@@ -56,13 +57,21 @@ export function DateField({ label, value, precision, today, allowUnknown, allowD
           ))}
         </select>
       </span>
-      {precision === "day" && <input className="text-input" type="date" value={value} max={allowFuture ? undefined : today} onChange={(e) => onChange(e.target.value, precision)} aria-label={label} />}
-      {precision === "month" && <input className="text-input" type="month" value={value} max={allowFuture ? undefined : today.slice(0, 7)} onChange={(e) => onChange(e.target.value, precision)} aria-label={label} />}
+      {precision === "day" && <DateInput value={value} max={allowFuture ? undefined : today} onChange={(e) => onChange(e.target.value, precision)} aria-label={label} />}
+      {precision === "month" && <DateInput type="month" value={value} max={allowFuture ? undefined : today.slice(0, 7)} onChange={(e) => onChange(e.target.value, precision)} aria-label={label} />}
       {precision === "year" && <input className="text-input" inputMode="numeric" value={value} onChange={(e) => onChange(e.target.value, precision)} placeholder="例：2015" aria-label={label} />}
       {precision === "unknown" && <span className="text-input placeholder-box">日付不明</span>}
       {precision === "none" && <span className="text-input placeholder-box">{noneLabel ? "まだ決まっていない" : "記録を付けない"}</span>}
     </div>
   );
+}
+
+/** 空欄の案内をブラウザ標準の日付選択の上に表示する。 */
+export function DateInput({ type = "date", value, className = "", ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value"> & { type?: "date" | "month"; value: string }) {
+  return <span className={`date-input-wrap${value ? "" : " is-empty"}`}>
+    <input className={`text-input ${className}`} type={type} value={value} {...props} />
+    {!value && <span className="date-input-placeholder" aria-hidden="true">未設定</span>}
+  </span>;
 }
 
 const MOVIE_PLACES = [

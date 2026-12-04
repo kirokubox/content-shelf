@@ -1,6 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseRecentSearches, rememberRecentSearch, removeRecentSearch } from "../src/searchLogic.js";
+import { matchesRecordYear, parseRecentSearches, recordYears, rememberRecentSearch, removeRecentSearch } from "../src/searchLogic.js";
+
+test("日付不明の記録は1900年にせず、専用の絞り込みに出す", () => {
+  const items = [
+    { date: "2026-05-01", log: { datePrecision: "day" as const } },
+    { date: "2025-01-01", log: { datePrecision: "year" as const } },
+    { date: "1900-01-01", log: { datePrecision: "unknown" as const } },
+  ];
+  assert.deepEqual(recordYears(items), ["2026", "2025", "unknown"]);
+  assert.deepEqual(recordYears(items.slice(0, 2)), ["2026", "2025"]);
+  assert.equal(matchesRecordYear(items[2], "unknown"), true);
+  assert.equal(matchesRecordYear(items[2], "1900"), false);
+  assert.equal(matchesRecordYear(items[0], "unknown"), false);
+});
 
 test("最近の検索語は成功した検索だけを新しい順に8件まで覚える", () => {
   let recent: string[] = [];

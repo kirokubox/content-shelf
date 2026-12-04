@@ -288,7 +288,7 @@ export function SettingsView({ data, today, persisted, enabledMedia, onToggleMed
         </div>
         <p className="muted small">表紙・話数・完結は、開いたときに12時間ごとに自動で確かめます。作者と完結した日は、空のものだけ入れます。</p>
       </section>
-      <section className="card">
+      <section className="card" id="backup-export">
         <h2>データ</h2>
         <div className="setting-list">
           <button type="button" className="setting-row" disabled={busy} onClick={() => void saveBackup()}>
@@ -358,10 +358,11 @@ export function SettingsView({ data, today, persisted, enabledMedia, onToggleMed
             <dd>{APP_VERSION}</dd>
           </div>
           <div className="row">
-            <dt>消えにくくする設定</dt>
-            <dd>{persisted === true ? "許可されています" : persisted === false ? "許可されていません" : "確認できません"}</dd>
+            <dt>データの保存</dt>
+            <dd>{persisted === true ? "消えにくい保存：有効" : persisted === false ? "通常の保存です（ブラウザがデータを整理するとき、消えることがあります）" : "確認できません"}</dd>
           </div>
         </dl>
+        {persisted === false && <p className="muted small">バックアップを定期的に書き出してください。<button type="button" className="text-btn" onClick={() => document.querySelector("#backup-export")?.scrollIntoView({ behavior: "smooth" })}>バックアップを保存する</button></p>}
       </section>
       <input ref={fileRef} type="file" accept={mode === "manga" ? "application/json,.json" : "application/json,.json,application/zip,.zip"} hidden onChange={(e) => onFile(e.target.files?.[0])} />
       {pending?.kind === "restore" && (

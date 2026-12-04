@@ -46,7 +46,7 @@ function WorkRows({ data, works, onOpen, originalFirst, sort }: { data: DataSet;
                   <span className="medium-tag">{mediumTag(w)}</span>
                   {w.isOriginal && <span className="medium-tag original-tag">原作</span>}
                   {subText(w)}
-                  {ownedGapSummary(w).count > 0 && <span className="gap-note">抜け {ownedGapSummary(w).count}巻</span>}
+                  {ownedGapSummary(w).count > 0 && <span className="gap-note nw">抜け {ownedGapSummary(w).count}巻</span>}
                 </span>
               </span>
               {last && <span className="list-sub">{formatLogDate(last.date, last.datePrecision, undefined, true)}</span>}
@@ -103,7 +103,7 @@ export function FranchiseView({ data, franchise, onBack, onOpen, onRename, onDel
     >
       <section className="card list-card">
         <div className="list-head">
-          <h2>このシリーズの作品</h2>
+          <h2><span className="nw">このシリーズの作品</span></h2>
           <span className="muted small">{works.length}件</span>
           {works.length > 1 && <SortControl scope="relation" value={sortPref} onChange={setSortPref} />}
         </div>

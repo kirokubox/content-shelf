@@ -18,8 +18,10 @@ import { countdownText, formatFuzzy, workExpect } from "./expectLogic";
 import { SortControl, useSortPref } from "./SortControl";
 import { ScrollHideBar } from "./ScrollHideBar";
 import { ChoiceSheet } from "./BottomSheet";
+import { NoWrap } from "./InlineUnits";
 import { RATING_FILTERS, RATING_FILTER_LABEL, RECORD_ORDERS, RECORD_ORDER_LABEL, defaultSortPref, recordOrderOf, recordOrderPref, effectivePref, lastLoggedMap, matchRatingFilter, sortByRating, sortItems, sortWorks } from "./sortLogic";
 import type { RatingFilter, RecordOrder } from "./sortLogic";
+import { matchesRecordYear, recordYears } from "./searchLogic";
 
 interface CardHandlers {
   today: string;
@@ -102,11 +104,11 @@ function UpcomingRow({ item, today, onOpen }: { item: UpcomingItem; today: strin
         <span className="list-main">
           <span className="list-name">
             {work.title}
-            {item.volume !== null && <span className="work-season"> {item.volume}巻</span>}
+            {item.volume !== null && <span className="work-season nw"> {item.volume}巻</span>}
           </span>
           <span className="list-sub">
             <span className="medium-tag">{mediumTag(work)}</span>
-            {item.label} {formatFuzzy(item.date, today)}
+            {item.label} <NoWrap>{formatFuzzy(item.date, today)}</NoWrap>
           </span>
         </span>
         <span className="badge countdown">{countdownText(item.date, today)}</span>
@@ -401,8 +403,9 @@ export function RecordsView({ data, onOpen, enabledMedia }: { data: DataSet; onO
   const availableMedia = MEDIA.filter((m) => all.some((i) => i.work.medium === m));
   const media = visibleFilterMedia(availableMedia, enabledMedia);
   const selectedMedium = medium !== null && media.includes(medium) ? medium : null;
-  const years = Array.from(new Set(all.map((i) => i.date.slice(0, 4)))).sort().reverse();
-  const items = all.filter((i) => (selectedMedium === null || i.work.medium === selectedMedium) && (year === null || i.date.startsWith(year)) && matchRatingFilter(i.log?.rating ?? null, rating));
+  const years = recordYears(all);
+  const yearLabel = year === "unknown" ? "日付不明" : year ? `${year}年` : "すべての年";
+  const items = all.filter((i) => (selectedMedium === null || i.work.medium === selectedMedium) && matchesRecordYear(i, year) && matchRatingFilter(i.log?.rating ?? null, rating));
   if (all.length === 0) return <Empty text="見た・読んだ記録はまだありません。映画・小説を登録するか、続きの作品を最後まで見ると、ここにたまります。" />;
   return (
     <>
@@ -439,16 +442,16 @@ export function RecordsView({ data, onOpen, enabledMedia }: { data: DataSet; onO
               onClose={() => setRatingOpen(false)}
             />
           )}
-          {years.length > 1 && (
-            <button type="button" className="chip mini sort-pick" aria-label={`年：${year ? `${year}年` : "すべての年"}（押すと選ぶ）`} onClick={() => setYearOpen(true)}>
-              {year ? `${year}年` : "年"}
+          {(years.length > 1 || year !== null) && (
+            <button type="button" className="chip mini sort-pick" aria-label={`年：${yearLabel}（押すと選ぶ）`} onClick={() => setYearOpen(true)}>
+              {year ? yearLabel : "年"}
               <Icon name="chevron-down" size={14} />
             </button>
           )}
           {yearOpen && (
             <ChoiceSheet<string>
               title="年"
-              options={[{ value: "", label: "すべての年" }, ...years.map((y) => ({ value: y, label: `${y}年` }))]}
+              options={[{ value: "", label: "すべての年" }, ...years.map((y) => ({ value: y, label: y === "unknown" ? "日付不明" : `${y}年` }))]}
               value={year ?? ""}
               onSelect={(v) => setYear(v || null)}
               onClose={() => setYearOpen(false)}

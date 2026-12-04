@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { BottomSheet } from "./BottomSheet";
+import { BottomSheet, ConfirmSheet } from "./BottomSheet";
 import { LOG_VIA_LABEL, doneWord, hasVia, viaChoicesOf, viaFieldLabel } from "./constants";
 import { defaultVia } from "./courLogic";
 import { viaFromPlace } from "./migrate";
@@ -46,6 +46,8 @@ export function LogSheet({ work, logs, log, today, newKind, onClose, onSave, onD
   const [newPhotos, setNewPhotos] = useState<StoredPhoto[]>([]);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const initialDraft = useRef<string | null>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   // 週刊誌で読み終えた記録には「何巻」が要らない（話数・巻は数えない。v1.2.2）
   const showPosition = (kind === "episode" || kind === "volume") && !(!isProgress && via === "weekly");
@@ -94,8 +96,12 @@ export function LogSheet({ work, logs, log, today, newKind, onClose, onSave, onD
   };
 
   const title = log ? "記録を編集" : isProgress ? `${work.title}：日付を選んで記録` : `${doneWord(work.medium)}記録を追加`;
+  const draft = JSON.stringify({ precision, dateText, position, note, rating, place, via, photoIds });
+  if (initialDraft.current === null) initialDraft.current = draft;
+  const tryClose = () => draft === initialDraft.current ? onClose() : setDiscardOpen(true);
   return (
-    <BottomSheet title={title} onClose={onClose}>
+    <>
+    <BottomSheet title={title} onClose={tryClose} className="log-input-sheet">
       <div className="form compact">
         <div className="two-col">
           <DateField label="日付" value={dateText} precision={precision} today={today} allowDateUnknown={!isProgress || precision === "unknown"} onChange={(v, p: PrecisionChoice) => { setDateText(v); if (p !== "none") setPrecision(p); }} />
@@ -144,7 +150,7 @@ export function LogSheet({ work, logs, log, today, newKind, onClose, onSave, onD
             削除
           </button>
         )}
-        <button type="button" className="secondary-btn" onClick={onClose}>
+        <button type="button" className="secondary-btn" onClick={tryClose}>
           やめる
         </button>
         <button type="button" className="primary-btn" disabled={photoBusy || saving} onClick={() => void save()}>
@@ -152,5 +158,7 @@ export function LogSheet({ work, logs, log, today, newKind, onClose, onSave, onD
         </button>
       </div>
     </BottomSheet>
+    {discardOpen && <ConfirmSheet title="入力をやめる" message="保存していない入力があります。やめますか？" confirmLabel="やめる" cancelLabel="入力に戻る" onConfirm={onClose} onClose={() => setDiscardOpen(false)} />}
+    </>
   );
 }

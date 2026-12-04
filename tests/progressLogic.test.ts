@@ -1,6 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { availableCount, isFullyConsumed, stepForward, unconsumedCount, unreadIssues, weeklyDates } from "../src/progressLogic.js";
+import { availableCount, canStepNow, isFullyConsumed, stepForward, unconsumedCount, unreadIssues, weeklyDates } from "../src/progressLogic.js";
+
+test("次へ進める作品だけ主ボタンを出す", () => {
+  const today = "2026-10-31";
+  assert.equal(canStepNow({ ...emptyWork("manga", NOW), workState: "upcoming", latestKnown: 1 }, today), false);
+  assert.equal(canStepNow({ ...emptyWork("manga", NOW), latestKnown: 5, progress: 5 }, today), false);
+  assert.equal(canStepNow({ ...emptyWork("manga", NOW), latestKnown: 5, progress: 3, status: "wish" }, today), true);
+  assert.equal(canStepNow(emptyWork("manga", NOW), today), true);
+  const issue = { ...emptyWork("magazine", NOW), schedule: { firstDate: "2026-10-05", firstNumber: 1, skipDates: [] } };
+  assert.equal(canStepNow(issue, today), true);
+  assert.equal(canStepNow({ ...issue, readThrough: "2026-10-26" }, today), false);
+  const animeWork = { ...emptyWork("anime", NOW), schedule: { firstDate: "2026-11-05", firstNumber: 1, skipDates: [] } };
+  assert.equal(canStepNow(animeWork, today), false);
+  assert.equal(canStepNow({ ...animeWork, schedule: { ...animeWork.schedule!, firstDate: "2026-10-05" } }, today), true);
+});
 import { emptyWork } from "../src/workFactory.js";
 import type { Work } from "../src/types.js";
 

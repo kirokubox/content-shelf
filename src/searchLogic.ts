@@ -2,6 +2,20 @@ import { LOG_VIA_LABEL, accessText } from "./constants.js";
 import { courSearchText } from "./courLogic.js";
 import type { DataSet, Franchise, Log, Person, Work } from "./types.js";
 
+/** 記録日の年候補。日付不明の内部値 1900 は画面に出さない。 */
+export function recordYears(items: readonly { date: string; log: Pick<Log, "datePrecision"> | null }[]): string[] {
+  const known = items.filter((item) => item.log?.datePrecision !== "unknown").map((item) => item.date.slice(0, 4));
+  const years = [...new Set(known)].sort().reverse();
+  if (items.some((item) => item.log?.datePrecision === "unknown")) years.push("unknown");
+  return years;
+}
+
+export function matchesRecordYear(item: { date: string; log: Pick<Log, "datePrecision"> | null }, year: string | null): boolean {
+  if (year === null) return true;
+  if (year === "unknown") return item.log?.datePrecision === "unknown";
+  return item.log?.datePrecision !== "unknown" && item.date.startsWith(year);
+}
+
 /** ひらがな・カタカナ・全角半角・大文字小文字の違いを無視して比べる */
 export function normalize(text: string): string {
   return text

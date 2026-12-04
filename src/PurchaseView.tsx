@@ -5,6 +5,7 @@ import { CoverImg } from "./CoverImg";
 import { DIGITAL_STORE_LABEL, MEDIUM_LABEL, PURCHASE_STAGE_LABEL, expectLabel, mediumTag, purchaseFormatText } from "./constants";
 import { subLabel } from "./courLogic";
 import { formatFuzzy } from "./expectLogic";
+import { InlineUnits, NoWrap } from "./InlineUnits";
 import { SegRow } from "./formParts";
 import { visibleFilterMedia } from "./mediaPrefs";
 import { defaultShape, purchaseList, purchaseOutlook, unboughtVolumes, volumeList, volumesText } from "./purchaseLogic";
@@ -80,7 +81,7 @@ function OutlookCard({ works, today, onOpen }: { works: readonly Work[]; today: 
               <li key={`${e.work.id}-${i}`}>
                 <button type="button" className="outlook-entry" onClick={() => onOpen(e.work)}>
                   <span className="outlook-entry-title">{e.work.title}</span>
-                  <span className="outlook-entry-value">{entryText(e)}</span>
+                  <span className="outlook-entry-value"><InlineUnits text={entryText(e)} /></span>
                 </button>
               </li>
             ))}
@@ -139,11 +140,11 @@ function PurchaseRow({ item, tab, today, handlers }: { item: PurchaseItem; tab: 
             {subLabel(w) && <span className="work-season"> {subLabel(w)}</span>}
           </span>
           <span className="work-sub">
-            <span className="purchase-line">{[mediumTag(w), line].filter(Boolean).join("・")}</span>
+            <span className="purchase-line"><InlineUnits text={[mediumTag(w), line].filter(Boolean).join("・")} /></span>
           </span>
           {item.date && (
             <span className={`work-sub${item.overdue ? " overdue-note" : " dim"}`}>
-              {expectLabel(w.medium)} {formatFuzzy(item.date, today)}
+              {expectLabel(w.medium)} <NoWrap>{formatFuzzy(item.date, today)}</NoWrap>
               {item.overdue && "（過ぎています。届いたら「届いた」に）"}
             </span>
           )}

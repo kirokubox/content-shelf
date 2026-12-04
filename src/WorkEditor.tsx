@@ -6,11 +6,12 @@ import { ACCESS_LABEL, DIGITAL_STORE_LABEL, EDITION_CANDIDATES, expectLabel, sha
 import { SEASON_WORD, addCour, courPeriodOf, defaultVia, formatCour, hasCourIn } from "./courLogic";
 import { viaFromPlace } from "./migrate";
 import { dateKeyFromInput, formatDate, formatDateShort, inputFromDateKey, isDateKey, nowIso, weekdayOf } from "./dateUtils";
-import { DateField, PlaceField, SegRow, YenField } from "./formParts";
+import { DateField, DateInput, PlaceField, SegRow, YenField } from "./formParts";
 import type { PrecisionChoice } from "./formParts";
 import { Icon } from "./Icon";
 import { addCurrentRerun, progressKindOf, withAutoStatus } from "./progressLogic";
 import { Screen, Stars } from "./Screen";
+import { ConfirmSheet } from "./BottomSheet";
 import { airedFromAnilist, courOf, splitPartLabel, workStateOf } from "./anilist";
 import type { AnilistMedia } from "./anilist";
 import { AnilistResults } from "./AnilistPicker";
@@ -40,9 +41,16 @@ export function rangesText(ranges: VolumeRange[]): string {
   return ranges.map((r) => (r.from === r.to ? `${r.from}` : `${r.from}-${r.to}`)).join(", ");
 }
 
-/** 詳細画面用：「1-5（紙）, 6-8（電子・Kindle）」。形が不明な範囲は何も付けない */
+/** 詳細画面用：同じ形が続く範囲は「紙：1-5, 6-8」にまとめる。 */
 export function rangesDetailText(ranges: VolumeRange[]): string {
-  return ranges.map((r) => `${r.from === r.to ? r.from : `${r.from}-${r.to}`}${r.medium ? `（${shapeText(r.medium, r.store)}）` : ""}`).join(", ");
+  const groups: { shape: string; values: string[] }[] = [];
+  for (const r of ranges) {
+    const shape = r.medium ? shapeText(r.medium, r.store) : "";
+    const value = r.from === r.to ? String(r.from) : `${r.from}-${r.to}`;
+    if (groups.length > 0 && groups[groups.length - 1].shape === shape) groups[groups.length - 1].values.push(value);
+    else groups.push({ shape, values: [value] });
+  }
+  return groups.map((g) => `${g.shape ? `${g.shape}：` : ""}${g.values.join(", ")}`).join("、");
 }
 
 interface RangeRow {
@@ -200,9 +208,8 @@ function VolumeDateRows({ rows, today, onChange }: { rows: VolDateRow[]; today: 
     <div className="field">
       <span className="field-label">巻ごとの発売日（楽しみの日）</span>
       {rows.map((r, i) => (
-        <div className="range-row" key={i}>
+        <div className="range-row volume-date-row" key={i}>
           <input className="text-input vol-input" inputMode="numeric" value={r.volume} onChange={(e) => update(i, { volume: e.target.value })} placeholder="巻" aria-label="何巻" />
-          <span className="range-sep">巻</span>
           <select className="text-input" value={r.precision} onChange={(e) => {
             const p = e.target.value as VolDateRow["precision"];
             const y = r.text.slice(0, 4) || today.slice(0, 4);
@@ -213,8 +220,8 @@ function VolumeDateRows({ rows, today, onChange }: { rows: VolDateRow[]; today: 
             <option value="month">月</option>
             <option value="year">年</option>
           </select>
-          {r.precision === "day" && <input className="text-input" type="date" value={r.text} onChange={(e) => update(i, { text: e.target.value })} aria-label={`${r.volume}巻の発売日`} />}
-          {r.precision === "month" && <input className="text-input" type="month" value={r.text} onChange={(e) => update(i, { text: e.target.value })} aria-label={`${r.volume}巻の発売月`} />}
+          {r.precision === "day" && <DateInput value={r.text} onChange={(e) => update(i, { text: e.target.value })} aria-label={`${r.volume}巻の発売日`} />}
+          {r.precision === "month" && <DateInput type="month" value={r.text} onChange={(e) => update(i, { text: e.target.value })} aria-label={`${r.volume}巻の発売月`} />}
           {r.precision === "year" && <input className="text-input" inputMode="numeric" value={r.text} onChange={(e) => update(i, { text: e.target.value })} placeholder="2027" aria-label={`${r.volume}巻の発売年`} />}
           <button type="button" className="icon-btn" aria-label="この発売日を消す" onClick={() => onChange(rows.filter((_, j) => j !== i))}>
             <Icon name="close" size={16} />
@@ -312,6 +319,8 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
   const [newPhoto, setNewPhoto] = useState<{ photo: StoredPhoto; url: string } | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const initialDraft = useRef<string | null>(null);
   useEffect(() => () => { if (newPhoto) URL.revokeObjectURL(newPhoto.url); }, [newPhoto]);
   const savedCover = useCoverSrc(w);
   const coverSrc = newPhoto?.url ?? savedCover;
@@ -508,16 +517,16 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
   const statusChoices: WorkStatus[] = kind === "none" && !hasOngoingStatus(w.medium) ? ["done", "wish"] : ["active", "wish", "paused", "done"];
   const showEpisodes = kind !== "episode" || episodesOpen || w.status === "active" || w.status === "paused";
   const removePerson = (n: string) => setPeople(people.filter((x) => x !== n));
+  const draft = JSON.stringify({ w, progressText, totalText, latestText, firstNumberText, rangeRows, reservedRows, skipDraft, expectText, expectPrecision, volDateRows, seenBefore, viewDate, viewPrecision, viewNote, viewRating, viewPlace, franchiseText, people, slotDay, slotTime, personDraft, liveDraft, coverPhotoId: newPhoto?.photo.id ?? null });
+  if (initialDraft.current === null) initialDraft.current = draft;
+  const tryCancel = () => draft === initialDraft.current ? onCancel() : setDiscardOpen(true);
 
   return (
+    <>
     <Screen
       title={isNew ? "作品を登録" : "作品を編集"}
-      onBack={onCancel}
-      actions={
-        <button type="button" className="primary-btn small-btn" disabled={saving} onClick={() => void save()}>
-          保存
-        </button>
-      }
+      onBack={tryCancel}
+      footer={<button type="button" className="primary-btn" disabled={saving} onClick={() => void save()}>{saving ? "保存中…" : "保存"}</button>}
     >
       {/* 作品：種類・タイトル・状態 */}
       <div className="form card compact">
@@ -617,7 +626,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
           <div className="two-col">
             <label className="field">
               <span className="field-label">{kind === "issue" ? "数え始める号の発売日" : "数え始める回の放送日"}</span>
-              <input className="text-input" type="date" value={w.schedule.firstDate} onChange={(e) => set({ schedule: { ...w.schedule!, firstDate: e.target.value } })} />
+              <DateInput value={w.schedule.firstDate} onChange={(e) => set({ schedule: { ...w.schedule!, firstDate: e.target.value } })} aria-label={kind === "issue" ? "数え始める号の発売日" : "数え始める回の放送日"} />
             </label>
             {kind === "episode" ? (
               <label className="field">
@@ -627,7 +636,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
             ) : (
               <label className="field">
                 <span className="field-label">最後に読んだ号の発売日</span>
-                <input className="text-input" type="date" value={w.readThrough ?? ""} onChange={(e) => set({ readThrough: e.target.value || null })} />
+                <DateInput value={w.readThrough ?? ""} onChange={(e) => set({ readThrough: e.target.value || null })} aria-label="最後に読んだ号の発売日" />
               </label>
             )}
           </div>
@@ -644,10 +653,10 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
               </div>
             )}
             <div className="inline-add">
-              <input className="text-input" type="date" value={skipDraft} onChange={(e) => setSkipDraft(e.target.value)} aria-label="休みの日" />
+              <DateInput value={skipDraft} onChange={(e) => setSkipDraft(e.target.value)} aria-label="休みの日" />
               <button
                 type="button"
-                className="secondary-btn add-btn"
+                className="secondary-btn add-btn skip-date-add"
                 aria-label="休みの週を追加"
                 disabled={!isDateKey(skipDraft)}
                 onClick={() => {
@@ -919,9 +928,8 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
         {w.legacyNote && <p className="field-hint">移行したときのメモ：{w.legacyNote}</p>}
       </div>
       {error && <p ref={errorRef} className="field-error center" role="alert">{error}</p>}
-      <button type="button" className="primary-btn wide" disabled={saving} onClick={() => void save()}>
-        保存
-      </button>
     </Screen>
+    {discardOpen && <ConfirmSheet title="入力をやめる" message="保存していない入力があります。やめますか？" confirmLabel="やめる" cancelLabel="入力に戻る" onConfirm={onCancel} onClose={() => setDiscardOpen(false)} />}
+    </>
   );
 }

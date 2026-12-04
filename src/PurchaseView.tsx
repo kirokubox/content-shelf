@@ -318,8 +318,8 @@ export function VolumePickSheet({ work, mode, onClose, onConfirm }: { work: Work
         </label>
         <ShapeFields shape={shape} onChange={setShape} />
         {error && <p className="field-error">{error}</p>}
-        <div className="sheet-actions">
-          <button type="button" className="secondary-btn" onClick={onClose}>やめる</button>
+        <div className="sheet-extra"><button type="button" className="text-btn" onClick={onClose}>やめる</button></div>
+        <div className="sheet-actions save-only">
           <button type="button" className="primary-btn" onClick={confirm}>{mode === "buy" ? "買ったにする" : "予約したにする"}</button>
         </div>
       </div>

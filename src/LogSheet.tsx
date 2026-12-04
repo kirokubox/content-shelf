@@ -143,16 +143,18 @@ export function LogSheet({ work, logs, log, today, newKind, onClose, onSave, onD
           <button type="button" className="secondary-btn" disabled={photoBusy || photoIds.length >= 10} onClick={() => photoInput.current?.click()}>{photoBusy ? "写真を読み込み中…" : "写真を撮る・選ぶ"}</button>
         </div>
         {error && <p className="field-error">{error}</p>}
-      </div>
-      <div className="sheet-actions">
-        {log && onDelete && (
-          <button type="button" className="danger-btn push-left" onClick={() => onDelete(log)}>
-            削除
+        <div className="sheet-extra">
+          <button type="button" className="text-btn" onClick={tryClose}>
+            やめる
           </button>
-        )}
-        <button type="button" className="secondary-btn" onClick={tryClose}>
-          やめる
-        </button>
+          {log && onDelete && (
+            <button type="button" className="danger-btn" onClick={() => onDelete(log)}>
+              削除
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="sheet-actions save-only">
         <button type="button" className="primary-btn" disabled={photoBusy || saving} onClick={() => void save()}>
           {saving ? "保存中…" : "保存"}
         </button>

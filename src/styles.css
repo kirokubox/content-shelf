@@ -294,6 +294,9 @@ button.setting-row:active { background: var(--kb-surface-2); }
 .sheet-message { margin: 0 0 var(--kb-space-4); line-height: 1.6; font-size: var(--kb-fs-m); }
 .sheet-actions { position: sticky; bottom: calc(-1 * var(--kb-space-4) - env(safe-area-inset-bottom)); z-index: 1; display: flex; justify-content: flex-end; gap: var(--kb-space-2); margin: var(--kb-space-4) calc(-1 * var(--kb-space-4)) calc(-1 * var(--kb-space-4) - env(safe-area-inset-bottom)); padding: var(--kb-space-2) var(--kb-space-4) calc(var(--kb-space-2) + env(safe-area-inset-bottom)); background: var(--kb-surface); border-top: 1px solid var(--kb-line); }
 .sheet-actions.save-only .primary-btn { flex: 1; min-height: 48px; }
+.sheet-actions.split .secondary-btn { flex: 1; min-width: 0; min-height: 48px; padding: 0 8px; border-radius: var(--kb-radius-m); background: var(--kb-surface-2); }
+.sheet-actions.split .secondary-btn.danger-text { color: var(--kb-danger); }
+.sheet-actions.split .primary-btn { flex: 2; min-width: 0; min-height: 48px; border-radius: var(--kb-radius-m); }
 .sheet-extra { display: flex; align-items: center; justify-content: space-between; gap: var(--kb-space-2); margin-top: var(--kb-space-3); }
 .log-input-sheet { display: flex; flex-direction: column; overflow: hidden; }
 .log-input-sheet > .form { flex: 1; min-height: 0; overflow-y: auto; }
@@ -362,6 +365,9 @@ textarea.text-input { font: inherit; resize: vertical; line-height: 1.6; padding
 .screen-overlay .topbar-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .screen-footer { position: sticky; bottom: 0; z-index: 1; flex: none; padding: var(--kb-space-2) var(--kb-space-4) calc(var(--kb-space-2) + env(safe-area-inset-bottom)); background: var(--kb-surface); border-top: 1px solid var(--kb-line); }
 .screen-footer .primary-btn { width: 100%; min-height: 48px; }
+.screen-footer.split { display: flex; gap: 8px; }
+.screen-footer.split .secondary-btn { flex: 1; min-width: 0; min-height: 48px; padding: 0 8px; border-radius: var(--kb-radius-m); background: var(--kb-surface-2); color: var(--kb-danger); }
+.screen-footer.split .primary-btn { flex: 2; min-width: 0; }
 .screen-overlay .content.with-footer { padding-bottom: calc(var(--kb-space-4) + 56px); }
 
 /* 見出しを押すとタブへ */

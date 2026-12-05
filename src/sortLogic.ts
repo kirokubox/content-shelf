@@ -17,7 +17,7 @@ export interface SortPref {
 
 export const SORT_LABEL: Record<SortKey, string> = {
   title: "題名",
-  touched: "最近触った",
+  touched: "最近の更新",
   logged: "記録日",
   expect: "楽しみの日",
   airslot: "放送枠",

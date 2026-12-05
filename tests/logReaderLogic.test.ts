@@ -14,10 +14,10 @@ test("同じ作品の複数記録を古い順に行き来でき、次の記録�
   assert.equal(state.index, 1);
   assert.equal(state.previous?.id, first.id);
   assert.equal(state.next, null);
-  assert.equal(addReaderLogLabel(live), "この作品にもう1件記録する");
+  assert.equal(addReaderLogLabel(live), "記録を追加");
 });
 
 test("進み具合を数える作品では感想を残すと表示する", () => {
   const manga = emptyWork("manga", NOW);
-  assert.equal(addReaderLogLabel(manga), "感想を残す");
+  assert.equal(addReaderLogLabel(manga), "感想を追加");
 });

@@ -48,7 +48,7 @@ export function SearchView({ data, onBack, onOpen, onOpenPerson, onOpenFranchise
     <Screen title="検索" onBack={onBack}>
       <input className="text-input" type="search" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="作品名・人物・感想・メモ" aria-label="検索する言葉" />
       <div className="segmented">
-        {([["mine", "自分の記録"], ["ANIME", "アニメを探す"], ["MANGA", "マンガを探す"]] as const).map(([id, label]) => (
+        {([["mine", "自分の記録"], ["ANIME", "アニメを検索"], ["MANGA", "マンガを検索"]] as const).map(([id, label]) => (
           <button key={id} type="button" className={`seg${scope === id ? " on" : ""}`} onClick={() => setScope(id)}>{label}</button>
         ))}
       </div>
@@ -89,7 +89,7 @@ export function SearchView({ data, onBack, onOpen, onOpenPerson, onOpenFranchise
           </ul>
           {personList.length > 20 && (
             <button type="button" className="text-btn more-people" onClick={() => setAllPeople(!allPeople)}>
-              {allPeople ? "20人までにする" : `すべての人物を見る（あと${personList.length - 20}人）`}
+              {allPeople ? "上位20人" : `すべての人物を見る（あと${personList.length - 20}人）`}
             </button>
           )}
         </section>

@@ -61,7 +61,7 @@ function WorkRows({ data, works, onOpen, originalFirst, sort }: { data: DataSet;
 type Filter = "all" | WorkStatus;
 const FILTERS: { value: Filter; label: string }[] = [
   { value: "all", label: "すべて" },
-  { value: "done", label: "済み" },
+  { value: "done", label: "完了" },
   { value: "active", label: "途中" },
   { value: "wish", label: "予定" },
 ];
@@ -97,8 +97,8 @@ export function FranchiseView({ data, franchise, onBack, onOpen, onRename, onDel
       title={franchise.title}
       onBack={onBack}
       actions={<MoreMenu open={menu} onToggle={() => setMenu(!menu)} items={[
-        { label: "名前を変える", onClick: () => { const t = window.prompt("親作品の名前", franchise.title); if (t && t.trim()) onRename(t.trim()); } },
-        { label: "親作品を消す（作品は残る）", danger: true, onClick: onDelete },
+        { label: "名前を変更", onClick: () => { const t = window.prompt("親作品の名前", franchise.title); if (t && t.trim()) onRename(t.trim()); } },
+        { label: "親作品を削除（作品は残る）", danger: true, onClick: onDelete },
       ]} />}
     >
       <section className="card list-card">
@@ -114,7 +114,7 @@ export function FranchiseView({ data, franchise, onBack, onOpen, onRename, onDel
 }
 
 /** 人物：登録した作品・公演を横断して見る */
-export function PersonView({ data, person, onBack, onOpen, onRename, onSetImage, onDelete }: { data: DataSet; person: Person; onBack: () => void; onOpen: (w: Work) => void; onRename: (name: string) => void; /** 画像のURLを変える（空で外す） */ onSetImage: (url: string | null) => void; onDelete: () => void }) {
+export function PersonView({ data, person, onBack, onOpen, onRename, onSetImage, onDelete }: { data: DataSet; person: Person; onBack: () => void; onOpen: (w: Work) => void; onRename: (name: string) => void; /** 画像のURLを設定（空で外す） */ onSetImage: (url: string | null) => void; onDelete: () => void }) {
   const [menu, setMenu] = useState(false);
   const [sortPref, setSortPref] = useSortPref("relation");
   const [filter, setFilter] = useState<Filter>("all");
@@ -126,9 +126,9 @@ export function PersonView({ data, person, onBack, onOpen, onRename, onSetImage,
       title={person.name}
       onBack={onBack}
       actions={<MoreMenu open={menu} onToggle={() => setMenu(!menu)} items={[
-        { label: "名前を変える", onClick: () => { const t = window.prompt("人物の名前", person.name); if (t && t.trim()) onRename(t.trim()); } },
-        { label: person.imageUrl ? "画像のURLを変える（空で外す）" : "画像のURLを入れる", onClick: () => { const t = window.prompt("人物の画像のURL（https://…）", person.imageUrl ?? ""); if (t !== null) onSetImage(t.trim() || null); } },
-        { label: "人物を消す（作品は残る）", danger: true, onClick: onDelete },
+        { label: "名前を変更", onClick: () => { const t = window.prompt("人物の名前", person.name); if (t && t.trim()) onRename(t.trim()); } },
+        { label: "画像のURL", onClick: () => { const t = window.prompt("人物の画像のURL（https://…。空にすると外れます）", person.imageUrl ?? ""); if (t !== null) onSetImage(t.trim() || null); } },
+        { label: "人物を削除（作品は残る）", danger: true, onClick: onDelete },
       ]} />}
     >
       <section className="card person-hero">
@@ -142,7 +142,7 @@ export function PersonView({ data, person, onBack, onOpen, onRename, onSetImage,
         <section className="card">
           <dl className="summary-sub person-summary">
             <div>
-              <dt>済み</dt>
+              <dt>完了</dt>
               <dd>{works.filter((w) => w.status === "done").length}</dd>
             </div>
             {byMedium.slice(0, 3).map((x) => (

@@ -20,5 +20,5 @@ export function readerPosition(logs: readonly Log[], workId: string, logId: stri
 }
 
 export function addReaderLogLabel(work: Work): string {
-  return progressKindOf(work) === "none" ? "この作品にもう1件記録する" : "感想を残す";
+  return progressKindOf(work) === "none" ? "記録を追加" : "感想を追加";
 }

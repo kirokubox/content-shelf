@@ -98,7 +98,7 @@ export function SettingsView({ data, today, persisted, enabledMedia, onToggleMed
     try {
       const f = await buildBackupFile(data, await getAllPhotos(), nowIso(), today);
       downloadBlob(f.fileName, f.blob);
-      showToast(f.photoCount > 0 ? `写真${f.photoCount}枚つきで保存しました（ZIP）` : "バックアップを保存しました");
+      showToast(f.photoCount > 0 ? `写真${f.photoCount}枚つきで保存しました` : "バックアップを保存しました");
     } catch (e) {
       setError(e instanceof Error ? e.message : "バックアップを保存できませんでした");
     } finally {
@@ -246,7 +246,7 @@ export function SettingsView({ data, today, persisted, enabledMedia, onToggleMed
             );
           })}
         </div>
-        <p className="muted small">外した種類は、登録と絞り込みの候補に出なくなります。登録済みの作品は残ります。</p>
+        <p className="muted small">外した種類は、登録と絞り込みの候補に出なくなります。登録した作品は残ります。</p>
       </section>
       <section className="card">
         <h2>作品の情報</h2>
@@ -266,7 +266,7 @@ export function SettingsView({ data, today, persisted, enabledMedia, onToggleMed
               }
             }}
           >
-            <span className="setting-label">AniListの情報をいま確かめる</span>
+            <span className="setting-label">AniListから更新</span>
           </button>
           <button
             type="button"
@@ -283,7 +283,7 @@ export function SettingsView({ data, today, persisted, enabledMedia, onToggleMed
               }
             }}
           >
-            <span className="setting-label">マンガの作者と完結した日を入れる</span>
+            <span className="setting-label">マンガの作者・完結日を取得</span>
           </button>
         </div>
         <p className="muted small">表紙・話数・完結は、開いたときに12時間ごとに自動で確かめます。作者と完結した日は、空のものだけ入れます。</p>
@@ -332,7 +332,7 @@ export function SettingsView({ data, today, persisted, enabledMedia, onToggleMed
           {hasMig2Backup && (
             <div className="setting-list">
               <button type="button" className="setting-row" onClick={() => void exportMig2Backup()}>
-                <span className="setting-label">v0.16の形のデータを書き出す（JSON）</span>
+                <span className="setting-label">移行前のバックアップ（新しい形）</span>
                 <Icon name="download" size={20} />
               </button>
             </div>
@@ -342,7 +342,7 @@ export function SettingsView({ data, today, persisted, enabledMedia, onToggleMed
           {hasMigBackup && (
             <div className="setting-list">
               <button type="button" className="setting-row" onClick={() => void exportMigBackup()}>
-                <span className="setting-label">移し替え前のデータを書き出す（JSON）</span>
+                <span className="setting-label">移行前のバックアップ（古い形）</span>
                 <Icon name="download" size={20} />
               </button>
             </div>

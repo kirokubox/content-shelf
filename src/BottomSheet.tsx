@@ -88,7 +88,7 @@ interface ConfirmProps {
 }
 
 /** 確認のシート */
-export function ConfirmSheet({ title, message, confirmLabel, cancelLabel = "やめる", danger, busy, onConfirm, onClose }: ConfirmProps) {
+export function ConfirmSheet({ title, message, confirmLabel, cancelLabel = "キャンセル", danger, busy, onConfirm, onClose }: ConfirmProps) {
   return (
     <BottomSheet title={title} onClose={onClose}>
       <p className="sheet-message">{message}</p>

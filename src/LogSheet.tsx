@@ -47,6 +47,7 @@ export function LogSheet({ work, logs, log, today, newKind, onClose, onSave, onD
   const [photoBusy, setPhotoBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
+  const [typed, setTyped] = useState(false);
   const initialDraft = useRef<string | null>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   // 週刊誌で読み終えた記録には「何巻」が要らない（話数・巻は数えない。v1.2.2）
@@ -98,11 +99,11 @@ export function LogSheet({ work, logs, log, today, newKind, onClose, onSave, onD
   const title = log ? "記録を編集" : isProgress ? `${work.title}：日付を選んで記録` : `${doneWord(work.medium)}記録を追加`;
   const draft = JSON.stringify({ precision, dateText, position, note, rating, place, via, photoIds });
   if (initialDraft.current === null) initialDraft.current = draft;
-  const tryClose = () => draft === initialDraft.current ? onClose() : setDiscardOpen(true);
+  const tryClose = () => typed && draft !== initialDraft.current ? setDiscardOpen(true) : onClose();
   return (
     <>
     <BottomSheet title={title} onClose={tryClose} className="log-input-sheet">
-      <div className="form compact">
+      <div className="form compact" onInputCapture={(e) => { const target = e.target; if (target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && ["text", "number", "search"].includes(target.type))) setTyped(true); }}>
         <div className="two-col">
           <DateField label="日付" value={dateText} precision={precision} today={today} allowDateUnknown={!isProgress || precision === "unknown"} onChange={(v, p: PrecisionChoice) => { setDateText(v); if (p !== "none") setPrecision(p); }} />
           {showPosition ? (
@@ -145,22 +146,18 @@ export function LogSheet({ work, logs, log, today, newKind, onClose, onSave, onD
         {error && <p className="field-error">{error}</p>}
         <div className="sheet-extra">
           <button type="button" className="text-btn" onClick={tryClose}>
-            やめる
+            キャンセル
           </button>
-          {log && onDelete && (
-            <button type="button" className="danger-btn" onClick={() => onDelete(log)}>
-              削除
-            </button>
-          )}
         </div>
       </div>
-      <div className="sheet-actions save-only">
+      <div className={`sheet-actions${log && onDelete ? " split" : " save-only"}`}>
+        {log && onDelete && <button type="button" className="secondary-btn danger-text" onClick={() => onDelete(log)}>削除</button>}
         <button type="button" className="primary-btn" disabled={photoBusy || saving} onClick={() => void save()}>
           {saving ? "保存中…" : "保存"}
         </button>
       </div>
     </BottomSheet>
-    {discardOpen && <ConfirmSheet title="入力をやめる" message="保存していない入力があります。やめますか？" confirmLabel="やめる" cancelLabel="入力に戻る" onConfirm={onClose} onClose={() => setDiscardOpen(false)} />}
+    {discardOpen && <ConfirmSheet title="入力を破棄" message="保存していない入力があります。破棄しますか？" confirmLabel="破棄" cancelLabel="キャンセル" danger onConfirm={onClose} onClose={() => setDiscardOpen(false)} />}
     </>
   );
 }

@@ -1,5 +1,8 @@
 // 全記録をテキスト（Markdown）で書き出す。好きなもの台帳やAIの振り返りの材料（仕様181 §6.1）
-import { CLEAR_LABEL, EVENT_KIND_LABEL, LOG_VIA_LABEL, MEDIUM_LABEL, PURCHASE_STAGE_LABEL, accessText, expectLabel, purchaseFormatText, workStateWord, workStatusWord } from "./constants.js";
+import { CLEAR_LABEL, EVENT_KIND_LABEL, LOG_VIA_LABEL, MEDIUM_LABEL, accessText, expectLabel, purchaseFormatText, workStateWord, workStatusWord } from "./constants.js";
+// 書き出しの表記は既存ファイルとの互換性のため維持する。画面表示だけ新しい呼び名にする。
+const exportPurchaseStage = { none: "持ってない", planned: "買う予定", reserved: "予約済み", owned: "持ってる" } as const;
+const exportWorkState = (word: string) => ({ 既刊: "発売済", 公開: "公開済", 開催: "開催済" } as Record<string, string>)[word] ?? word;
 import { fuzzyKey, workExpect } from "./expectLogic.js";
 import { volumeList, volumesText } from "./purchaseLogic.js";
 import { subLabel } from "./courLogic.js";
@@ -48,7 +51,7 @@ export function buildMarkdown(data: DataSet, exportedAt: string, range?: { from:
       const people = personNames(data, w.personIds);
       const sub = subLabel(w);
       const head = [w.title + (sub ? ` ${sub.replace(/　/g, " ")}` : ""), workStatusWord(w, w.status)];
-      if (w.workState) head.push(`作品：${workStateWord(w.medium, w.workState)}`);
+      if (w.workState) head.push(`作品：${exportWorkState(workStateWord(w.medium, w.workState))}`);
       const rounds = roundsLabel(w);
       if (rounds) head.push(rounds);
       if (w.medium === "live" && w.eventKind) head.push(EVENT_KIND_LABEL[w.eventKind]);
@@ -56,7 +59,7 @@ export function buildMarkdown(data: DataSet, exportedAt: string, range?: { from:
       if (w.platform) head.push(w.platform);
       if (w.clearLevel) head.push(CLEAR_LABEL[w.clearLevel]);
       const fmt = purchaseFormatText(w.purchase.format, w.purchase.store);
-      if (w.purchase.stage !== "none") head.push(`購入：${PURCHASE_STAGE_LABEL[w.purchase.stage]}${fmt ? `（${fmt}）` : ""}`);
+      if (w.purchase.stage !== "none") head.push(`購入：${exportPurchaseStage[w.purchase.stage]}${fmt ? `（${fmt}）` : ""}`);
       if (w.price !== null) head.push(`価格：${w.price}円`);
       if (w.pricePerVolume !== null) head.push(`1冊の目安：${w.pricePerVolume}円`);
       if (w.access) head.push(`${w.medium === "manga" ? "読む手段" : "見る手段"}：${accessText(w.access, w.accessStore)}`);

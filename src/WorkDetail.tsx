@@ -92,26 +92,26 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
   const photoEntries = newestFirst.flatMap((log) => (log.photoIds ?? []).map((id) => ({ id, log })));
   const statusItems: { label: string; onClick: () => void; danger?: boolean }[] = [];
   if (kind !== "none") {
-    if (work.status === "done") statusItems.push({ label: work.medium === "manga" ? "もう一度読む（最初から）" : "もう一度見る（最初から）", onClick: onStartAgain });
-    if (work.status !== "active") statusItems.push({ label: work.status === "done" ? "続きに戻す（今の位置のまま）" : "進行中にする", onClick: () => onSetStatus("active") });
-    if (work.status === "active") statusItems.push({ label: "中断にする", onClick: () => onSetStatus("paused") });
-    if (work.status !== "done") statusItems.push({ label: work.medium === "manga" ? "読み終えた（記録へ）" : "見終えた（記録へ）", onClick: () => onSetStatus("done") });
+    if (work.status === "done") statusItems.push({ label: work.medium === "manga" ? "再読" : "再視聴", onClick: onStartAgain });
+    if (work.status !== "active") statusItems.push({ label: work.status === "done" ? "再開" : "進行中", onClick: () => onSetStatus("active") });
+    if (work.status === "active") statusItems.push({ label: "中断", onClick: () => onSetStatus("paused") });
+    if (work.status !== "done") statusItems.push({ label: work.medium === "manga" ? "読了" : "視聴済", onClick: () => onSetStatus("done") });
   } else if (hasOngoingStatus(work.medium)) {
     // ゲーム・小説は続きを数えないが、途中（プレイ中・読書中）と中断を持つ
     for (const s of ["active", "paused", "done", "wish"] as const) {
       if (work.status === s) continue;
       // 小説を読み終えたら、状態だけ変えずに記録（読んだ日・星・感想）の入力を開く
-      if (s === "done" && work.medium === "novel") statusItems.push({ label: "読み終えた（記録を書く）", onClick: () => onAddLog("view", true) });
-      else statusItems.push({ label: `${workStatusWord(work, s)}にする`, onClick: () => onSetStatus(s) });
+      if (s === "done" && work.medium === "novel") statusItems.push({ label: "読了", onClick: () => onAddLog("view", true) });
+      else statusItems.push({ label: workStatusWord(work, s), onClick: () => onSetStatus(s) });
     }
   } else {
-    if (work.status === "wish") statusItems.push({ label: `${workStatusWord(work, "done")}にする`, onClick: () => onSetStatus("done") });
+    if (work.status === "wish") statusItems.push({ label: workStatusWord(work, "done"), onClick: () => onSetStatus("done") });
     else statusItems.push({ label: `${workStatusWord(work, "wish")}に戻す`, onClick: () => onSetStatus("wish") });
   }
-  if (work.status !== "wish" && kind !== "none") statusItems.push({ label: `${workStatusWord(work, "wish")}にする`, onClick: () => onSetStatus("wish") });
-  if (isTsundoku(work)) statusItems.push({ label: work.homePick ? "ホームに出す積読から外す" : "ホームに出す積読にする", onClick: onToggleHomePick });
+  if (work.status !== "wish" && kind !== "none") statusItems.push({ label: workStatusWord(work, "wish"), onClick: () => onSetStatus("wish") });
+  if (isTsundoku(work)) statusItems.push({ label: work.homePick ? "ホームから外す" : "ホームに表示", onClick: onToggleHomePick });
   // まれな操作は「…」へ（v0.21.0。以前は作品ページのボタンの並びにあった）
-  if ((work.medium === "anime" || work.medium === "drama") && canAddCurrentRerun(work, today)) statusItems.push({ label: "今期の再放送を足す", onClick: onAddRerun });
+  if ((work.medium === "anime" || work.medium === "drama") && canAddCurrentRerun(work, today)) statusItems.push({ label: "今期の再放送を追加", onClick: onAddRerun });
   statusItems.push({ label: "作品を削除", danger: true, onClick: onDelete });
 
   const schedule = work.schedule;
@@ -137,7 +137,7 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
   const hasInfoCard = hasWorkFacts || hasBuyFacts || work.medium === "manga" || people.length > 0 || Boolean(linkedWorks && linkedWorks.works.length > 0) || Boolean(work.memo);
   const heroFlags = [
     isWaitingForNewVolume(work, today) ? "新刊待ち" : "",
-    isTsundoku(work) ? (work.homePick ? "積読（ホームに出す）" : "積読") : "",
+    isTsundoku(work) ? (work.homePick ? "積み（ホーム）" : "積み") : "",
     work.rounds >= 2 ? roundsLabel(work) : "",
     work.isOriginal ? "原作" : "",
     // 完結したマンガは持っている巻を上のカードにも（v1.0.0）
@@ -184,7 +184,7 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
           <div className="progress-box">
             <div className="progress-line">
               <span className="progress-now">
-                {work.progress ? <><strong>{work.progress}</strong>{kind === "episode" ? "話まで見た" : "巻まで読んだ"}</> : kind === "episode" ? "まだ見ていない" : "まだ読んでいない"}
+                {work.progress ? <><strong>{work.progress}</strong>{kind === "episode" ? "話まで見た" : "巻まで読んだ"}</> : kind === "episode" ? "未視聴" : "未読"}
               </span>
               {unconsumed !== null && unconsumed > 0 && <span className="progress-left">あと{unconsumed}{unit}</span>}
             </div>
@@ -199,7 +199,7 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
         {kind === "issue" && (
           <div className="progress-box">
             <div className="progress-line">
-              <span className="progress-now">{work.readThrough ? `${formatDate(work.readThrough, today)}発売の号まで読んだ` : "まだ読んでいない"}</span>
+              <span className="progress-now">{work.readThrough ? `${formatDate(work.readThrough, today)}発売の号まで読んだ` : "未読"}</span>
               {unconsumed !== null && unconsumed > 0 && <span className="progress-left">あと{unconsumed}号</span>}
             </div>
           </div>
@@ -209,7 +209,7 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
         <div className="detail-actions">
           {weekly ? (
             <button type="button" className="primary-btn wide-btn" onClick={() => onAddLog("view", true)}>
-              読み終えた（記録を書く）
+              読了（記録を書く）
             </button>
           ) : canStepNow(work, today) ? (
             <button type="button" className="primary-btn wide-btn" onClick={() => onStep(work)}>
@@ -219,7 +219,7 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
             <p className="muted small step-wait">{work.workState === "upcoming" ? expect ? `${expectLabel(work.medium)}は ${formatFuzzy(expect, today)}です` : "発売・放送を待っています" : kind === "issue" ? "次の号が出たら、ここから記録できます" : `新しい${unit}が出たら、ここから記録できます`}</p>
           ) : readingNovel ? (
             <button type="button" className="primary-btn wide-btn" onClick={() => onAddLog("view", true)}>
-              読み終えた（記録を書く）
+              読了（記録を書く）
             </button>
           ) : kind === "none" ? (
             <button type="button" className="primary-btn wide-btn" onClick={() => onAddLog("view")}>
@@ -230,12 +230,12 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
             <div className="sub-actions">
               {work.status !== "done" && !weekly && (
                 <button type="button" className="secondary-btn" onClick={() => onAddLog("progress")}>
-                  日付を選んで記録
+                  日付指定で記録
                 </button>
               )}
               {!readingNovel && (
                 <button type="button" className={work.status === "done" ? "primary-btn" : "secondary-btn"} onClick={() => onAddLog("view")}>
-                  感想を残す
+                  感想を追加
                 </button>
               )}
             </div>
@@ -278,8 +278,8 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
               { label: priceLabel, value: work.medium !== "live" ? priceText : null },
               { label: "1冊の目安", value: perVolumeText },
               { label: "所持の巻", value: work.owned?.ranges.length ? `${rangesDetailText(work.owned.ranges)}巻` : null },
-              { label: "新刊", value: work.buying ? (unbought.length > 0 ? `続きの巻も買う・まだ買っていない ${volumesText(unbought)}巻` : "続きの巻も買う・買い終わっている") : null },
-              { label: "予約済の巻", value: work.owned?.reserved.length ? `${rangesText(work.owned.reserved)}巻` : null },
+              { label: "新刊", value: work.buying ? (unbought.length > 0 ? `未購入 ${volumesText(unbought)}巻` : "続刊を購入・未購入なし") : null },
+              { label: "予約の巻", value: work.owned?.reserved.length ? `${rangesText(work.owned.reserved)}巻` : null },
               { label: "抜け", value: gaps.count > 0 ? `${gaps.count}巻（${gaps.text}）` : null },
               { label: "置き場所", value: placeText },
               { label: "巻ごとの発売日", value: volumeDates.length ? volumeDates.map((v) => `${v.volume}巻 ${formatFuzzy(v.date, today)}`).join("、") : null },

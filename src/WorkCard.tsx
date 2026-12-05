@@ -60,7 +60,7 @@ export function WorkCard({ work, today, onOpen, onStep, onStepWithDate, onFinish
   const notes = [
     work.airSlot && (work.medium === "anime" || work.medium === "drama") && work.status !== "done" ? formatAirSlot(work.airSlot) : "",
     isWaitingForNewVolume(work, today) ? "新刊待ち" : "",
-    isTsundoku(work) ? "積読" : "",
+    isTsundoku(work) ? "積み" : "",
     rerun ? "再放送" : "",
     work.rounds >= 2 ? roundsLabel(work) : "",
     work.medium === "manga" && (work.access === "manga_cafe" || work.access === "rental") ? ACCESS_LABEL[work.access] : "",
@@ -98,8 +98,8 @@ export function WorkCard({ work, today, onOpen, onStep, onStepWithDate, onFinish
         </button>
         {/* 週刊誌のマンガは、連載が完結してから一覧に「読み終えた」を出す（それまでは詳細から） */}
         {(work.medium === "novel" || (weekly && work.workState === "finished")) && work.status === "active" && onFinish && (
-          <button type="button" className="buy-btn" aria-label={`${work.title}を読み終えた（記録を書く）`} onClick={() => onFinish(work)}>
-            読み終えた
+          <button type="button" className="buy-btn" aria-label={`${work.title}を読了（記録を書く）`} onClick={() => onFinish(work)}>
+            読了
           </button>
         )}
       </div>

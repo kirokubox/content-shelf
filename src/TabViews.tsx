@@ -176,7 +176,7 @@ export function HomeView({ data, handlers, onAdd, onGoContinue, onGoCour, onGoRe
   }
   return (
     <>
-      <section className="home-shelf" aria-label="最近触った作品">
+      <section className="home-shelf" aria-label="最近の更新">
         <div className="cover-strip">
           {covers.map((work) => (
             <button key={work.id} type="button" className="shelf-cover" onClick={() => handlers.onOpen(work)} aria-label={work.title}>
@@ -192,11 +192,11 @@ export function HomeView({ data, handlers, onAdd, onGoContinue, onGoCour, onGoRe
           <span>{week}</span>
         </p>
       )}
-      {/* 今見るもの（v0.21.0）：今期のアニメで見るものがある作品（放送枠の順）→ ほかの続きで溜まっているもの。
+      {/* 進行中（v0.21.0）：今期のアニメで見るものがある作品（放送枠の順）→ ほかの続きで溜まっているもの。
           追いついた今期のアニメは今期の一覧と続きタブで見る */}
       <section className="card list-card">
         <button type="button" className="list-head link-head" onClick={onGoContinue}>
-          <h2>今見るもの</h2>
+          <h2>進行中</h2>
           <Icon name="chevron-right" size={18} />
         </button>
         {courMain.length === 0 && waiting.length === 0 ? (
@@ -227,7 +227,7 @@ export function HomeView({ data, handlers, onAdd, onGoContinue, onGoCour, onGoRe
                   <CoverImg work={pick} className="cover-thumb record-cover" />
                   <span className="list-main">
                     <span className="list-name">{pick.title}</span>
-                    <span className="list-sub"><span className="medium-tag">{mediumTag(pick)}</span>{pickInfo?.random ? "積読から（今日の1冊）" : "積読から"}</span>
+                    <span className="list-sub"><span className="medium-tag">{mediumTag(pick)}</span>{pickInfo?.random ? "今日の1冊" : "積み"}</span>
                   </span>
                 </button>
               </li>
@@ -280,7 +280,7 @@ export function ContinueView({ data, handlers, onAdd, enabledMedia }: { data: Da
   const availableMedia = MEDIA.filter((m) => inTab.some((w) => w.medium === m));
   const media = visibleFilterMedia(availableMedia, enabledMedia);
   const selectedMedium = medium !== null && media.includes(medium) ? medium : null;
-  // 読む手段が漫喫のものだけに絞る（漫喫で読むものが1つでもあるときだけ出す）
+  // 読む手段が漫喫のものだけに絞る（漫喫ものが1つでもあるときだけ出す）
   const hasCafe = inTab.some((w) => w.access === "manga_cafe");
   const shown = inTab.filter((w) => (selectedMedium === null || w.medium === selectedMedium) && (!cafeOnly || !hasCafe || w.access === "manga_cafe"));
   // 並び順（v0.19.0）：タブごとに記憶。枠（追いついている・やめたもの・積読を先に）は崩さず、枠の中だけ並べ替える
@@ -323,7 +323,7 @@ export function ContinueView({ data, handlers, onAdd, enabledMedia }: { data: Da
       {hasCafe && (
         <div className="chips">
           <button type="button" className={`chip${cafeOnly ? " on" : ""}`} aria-pressed={cafeOnly} onClick={() => setCafeOnly(!cafeOnly)}>
-            漫喫で読む
+            漫喫
           </button>
         </div>
       )}

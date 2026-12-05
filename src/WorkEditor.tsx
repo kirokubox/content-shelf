@@ -113,13 +113,13 @@ function RangeRows({ label, rows, onChange }: { label: string; rows: RangeRow[];
           <span className="range-sep">〜</span>
           <input className="text-input" inputMode="numeric" value={r.to} onChange={(e) => update(i, { to: e.target.value })} placeholder="まで" aria-label={`${label}の終わりの巻`} />
           <ShapeSelect medium={r.medium} store={r.store} label={`${label}の形`} onChange={(medium, store) => update(i, { medium, store })} />
-          <button type="button" className="icon-btn" aria-label="この範囲を消す" onClick={() => onChange(rows.filter((_, j) => j !== i))}>
+          <button type="button" className="icon-btn" aria-label="削除" onClick={() => onChange(rows.filter((_, j) => j !== i))}>
             <Icon name="close" size={16} />
           </button>
         </div>
       ))}
       <button type="button" className="secondary-btn" onClick={() => onChange([...rows, { from: "", to: "", medium: rows[rows.length - 1]?.medium ?? null, store: rows[rows.length - 1]?.store ?? null }])}>
-        <Icon name="plus" size={16} /> 範囲を足す
+        <Icon name="plus" size={16} /> 範囲を追加
       </button>
     </div>
   );
@@ -150,7 +150,7 @@ function CoursEditor({ cours, today, onChange }: { cours: Cour[]; today: string;
         <select className="text-input" value={season} onChange={(e) => setSeason(e.target.value as Season)} aria-label="季節">
           {SEASONS.map((x) => <option key={x} value={x}>{SEASON_WORD[x]}</option>)}
         </select>
-        <select className="text-input" value={kind} onChange={(e) => setKind(e.target.value as Cour["kind"])} aria-label="本放送か再放送か">
+        <select className="text-input" value={kind} onChange={(e) => setKind(e.target.value as Cour["kind"])} aria-label="放送の種類">
           <option value="original">本放送</option>
           <option value="rerun">再放送</option>
         </select>
@@ -223,13 +223,13 @@ function VolumeDateRows({ rows, today, onChange }: { rows: VolDateRow[]; today: 
           {r.precision === "day" && <DateInput value={r.text} onChange={(e) => update(i, { text: e.target.value })} aria-label={`${r.volume}巻の発売日`} />}
           {r.precision === "month" && <DateInput type="month" value={r.text} onChange={(e) => update(i, { text: e.target.value })} aria-label={`${r.volume}巻の発売月`} />}
           {r.precision === "year" && <input className="text-input" inputMode="numeric" value={r.text} onChange={(e) => update(i, { text: e.target.value })} placeholder="2027" aria-label={`${r.volume}巻の発売年`} />}
-          <button type="button" className="icon-btn" aria-label="この発売日を消す" onClick={() => onChange(rows.filter((_, j) => j !== i))}>
+          <button type="button" className="icon-btn" aria-label="削除" onClick={() => onChange(rows.filter((_, j) => j !== i))}>
             <Icon name="close" size={16} />
           </button>
         </div>
       ))}
       <button type="button" className="secondary-btn" onClick={() => onChange([...rows, { volume: "", text: "", precision: "day" }])}>
-        <Icon name="plus" size={16} /> 発売日を足す
+        <Icon name="plus" size={16} /> 発売日を追加
       </button>
     </div>
   );
@@ -265,11 +265,12 @@ interface Props {
   /** 「種類を変える」に出す種類（使う種類）。今の種類は、外してあっても出す */
   media: Medium[];
   onCancel: () => void;
+  onDelete?: () => void;
   /** firstLogs：新規で付ける記録（見た記録・前に見終わっていた「済」の記録） */
   onSave: (work: Work, firstLogs: Log[], created: { franchises: Franchise[]; people: Person[] }) => void;
 }
 
-export function WorkEditor({ work, initialMedium, today, data, pick, media, onCancel, onSave }: Props) {
+export function WorkEditor({ work, initialMedium, today, data, pick, media, onCancel, onDelete, onSave }: Props) {
   const isNew = work === null;
   // 週刊誌は登録したらすぐ毎週数えたいので、発売日の欄を最初から出す
   const withMagazineSchedule = (x: Work): Work => (x.medium === "magazine" && !x.schedule ? { ...x, schedule: { firstDate: today, firstNumber: 1, skipDates: [] } } : x);
@@ -287,7 +288,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
   const [expectPrecision, setExpectPrecision] = useState<PrecisionChoice>(() => w.expect?.precision ?? "none");
   // マンガの巻ごとの楽しみの日
   const [volDateRows, setVolDateRows] = useState<VolDateRow[]>(() => (w.owned?.volumeDates ?? []).map((v) => ({ volume: String(v.volume), text: inputFromDateKey(v.date.date, v.date.precision), precision: v.date.precision })));
-  // 新規：前に見終わってる・読み終わってる（2周目から登録する）
+  // 新規：2周目から・読み終わってる（2周目から登録する）
   const [seenBefore, setSeenBefore] = useState(false);
   // 新規の映画・小説などは、その場で「見た記録」も付けられる
   const [viewDate, setViewDate] = useState(today);
@@ -320,6 +321,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
   const [photoBusy, setPhotoBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
+  const [typed, setTyped] = useState(false);
   const initialDraft = useRef<string | null>(null);
   useEffect(() => () => { if (newPhoto) URL.revokeObjectURL(newPhoto.url); }, [newPhoto]);
   const savedCover = useCoverSrc(w);
@@ -484,7 +486,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
     const period = courPeriodOf(today);
     if (!isNew && work && !hasCourIn(work, period, "rerun") && hasCourIn(next, period, "rerun")) next = addCurrentRerun(next, today, now);
     const firstLogs: Log[] = [];
-    // 前に見終わってる・読み終わってる：日付不明の「済」の記録を1件付けて、2周目から始める
+    // 2周目から・読み終わってる：日付不明の「済」の記録を1件付けて、2周目から始める
     if (isNew && seenBefore) firstLogs.push(newLog({ workId: next.id, kind: "view", date: UNKNOWN_DATE, datePrecision: "unknown", note: "", source: "" }, now));
     let firstLog: Log | null = null;
     if (isNew && kind === "none" && next.status === "done") {
@@ -519,14 +521,16 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
   const removePerson = (n: string) => setPeople(people.filter((x) => x !== n));
   const draft = JSON.stringify({ w, progressText, totalText, latestText, firstNumberText, rangeRows, reservedRows, skipDraft, expectText, expectPrecision, volDateRows, seenBefore, viewDate, viewPrecision, viewNote, viewRating, viewPlace, franchiseText, people, slotDay, slotTime, personDraft, liveDraft, coverPhotoId: newPhoto?.photo.id ?? null });
   if (initialDraft.current === null) initialDraft.current = draft;
-  const tryCancel = () => draft === initialDraft.current ? onCancel() : setDiscardOpen(true);
+  const tryCancel = () => typed && draft !== initialDraft.current ? setDiscardOpen(true) : onCancel();
 
   return (
     <>
     <Screen
       title={isNew ? "作品を登録" : "作品を編集"}
       onBack={tryCancel}
-      footer={<button type="button" className="primary-btn" disabled={saving} onClick={() => void save()}>{saving ? "保存中…" : "保存"}</button>}
+      onTextInput={() => setTyped(true)}
+      footerSplit={!isNew && !!onDelete}
+      footer={<>{!isNew && onDelete && <button type="button" className="secondary-btn danger-text" onClick={onDelete}>削除</button>}<button type="button" className="primary-btn" disabled={saving} onClick={() => void save()}>{saving ? "保存中…" : "保存"}</button></>}
     >
       {/* 作品：種類・タイトル・状態 */}
       <div className="form card compact">
@@ -574,7 +578,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
               </div>
             ) : (
               <button type="button" className="secondary-btn" disabled={!w.title.trim()} onClick={() => setSearching(!searching)}>
-                <Icon name="search" size={18} /> {searching ? "探すのをやめる" : "AniListで表紙・話数を探す"}
+                <Icon name="search" size={18} /> {searching ? "キャンセル" : "AniListで表紙・話数を探す"}
               </button>
             )}
             {searching && <AnilistResults term={w.title} type={w.medium === "anime" ? "ANIME" : "MANGA"} onPick={applyPick} />}
@@ -589,7 +593,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
       {/* 続き：数字は横に並べる */}
       {kind === "episode" && !showEpisodes && (
         <button type="button" className="link-row" onClick={() => setEpisodesOpen(true)}>
-          <span>話数も入れる</span>
+          <span>話数</span>
           <Icon name="chevron-down" size={18} />
         </button>
       )}
@@ -602,7 +606,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
             </label>
             {(kind === "volume" || !scheduleOn) && (
               <label className="field">
-                <span className="field-label">{kind === "episode" ? "放送済み" : "既刊"}</span>
+                <span className="field-label">{kind === "episode" ? "放送" : "既刊"}</span>
                 <input className="text-input" inputMode="numeric" value={latestText} onChange={(e) => setLatestText(e.target.value)} placeholder="−" />
               </label>
             )}
@@ -673,7 +677,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
       {kind === "issue" && !w.schedule && (
         <div className="card">
           <button type="button" className="secondary-btn" onClick={() => toggleSchedule(true)}>
-            発売曜日を決める
+            発売曜日
           </button>
         </div>
       )}
@@ -730,8 +734,8 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
           {w.owned && (
             <label className="toggle-row">
               <span className="toggle-text">
-                続きの巻も買う
-                <span className="field-hint">新刊と、まだ買っていない巻を知らせます</span>
+                続刊を購入
+                <span className="field-hint">新刊と、未購入の巻を知らせます</span>
               </span>
               <input type="checkbox" checked={w.buying} onChange={(e) => set({ buying: e.target.checked })} />
             </label>
@@ -757,9 +761,9 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
           {w.purchase.stage !== "none" && w.medium !== "manga" && (
             <YenField label={w.purchase.stage === "owned" ? "買った価格" : "予定の価格"} value={w.price} onChange={(v) => set({ price: v })} />
           )}
-          {w.owned && <YenField label="1冊の目安" value={w.pricePerVolume} onChange={(v) => set({ pricePerVolume: v })} hint="まだ買っていない巻の合計（約）に使います" />}
+          {w.owned && <YenField label="1冊の目安" value={w.pricePerVolume} onChange={(v) => set({ pricePerVolume: v })} hint="未購入の巻の合計（約）に使います" />}
           {w.owned && <RangeRows label="所持の巻" rows={rangeRows} onChange={setRangeRows} />}
-          {w.owned && <RangeRows label="予約済の巻" rows={reservedRows} onChange={setReservedRows} />}
+          {w.owned && <RangeRows label="予約の巻" rows={reservedRows} onChange={setReservedRows} />}
           {w.owned && <VolumeDateRows rows={volDateRows} today={today} onChange={setVolDateRows} />}
           {w.owned && w.purchase.stage === "owned" && (w.purchase.format === "paper" || rangeRows.some((r) => r.medium === "paper")) && (
             <SegRow label="置き場所" value={w.owned.place} choices={PLACES} onChange={(v) => set({ owned: { ...w.owned!, place: v } })} />
@@ -803,7 +807,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
         <div className="form card compact">
           <label className="toggle-row">
             <span className="toggle-text">
-              {isReadingWord(w.medium) ? "前に読み終わってる" : w.medium === "game" ? "前にクリアしてる" : "前に見終わってる"}
+              {isReadingWord(w.medium) ? "2周目から" : w.medium === "game" ? "2周目から" : "2周目から"}
               <span className="field-hint">日付不明の「済」の記録を1件付けて、2周目から始めます（進み具合は0から）</span>
             </span>
             <input type="checkbox" checked={seenBefore} onChange={(e) => setSeenBefore(e.target.checked)} />
@@ -904,7 +908,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
                   <option key={x.id} value={x.id}>{x.title}{x.partLabel ? ` ${x.partLabel}` : ""}</option>
                 ))}
               </select>
-              <button type="button" className="secondary-btn add-btn" aria-label="関連LIVEに足す" disabled={!liveDraft} onClick={() => { set({ relatedLiveIds: [...w.relatedLiveIds, liveDraft] }); setLiveDraft(""); }}>
+              <button type="button" className="secondary-btn add-btn" aria-label="関連LIVEに追加" disabled={!liveDraft} onClick={() => { set({ relatedLiveIds: [...w.relatedLiveIds, liveDraft] }); setLiveDraft(""); }}>
                 <Icon name="plus" size={18} />
               </button>
             </div>
@@ -929,7 +933,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
       </div>
       {error && <p ref={errorRef} className="field-error center" role="alert">{error}</p>}
     </Screen>
-    {discardOpen && <ConfirmSheet title="入力をやめる" message="保存していない入力があります。やめますか？" confirmLabel="やめる" cancelLabel="入力に戻る" onConfirm={onCancel} onClose={() => setDiscardOpen(false)} />}
+    {discardOpen && <ConfirmSheet title="入力を破棄" message="保存していない入力があります。破棄しますか？" confirmLabel="破棄" cancelLabel="キャンセル" danger onConfirm={onCancel} onClose={() => setDiscardOpen(false)} />}
     </>
   );
 }

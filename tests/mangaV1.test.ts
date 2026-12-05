@@ -39,10 +39,10 @@ test("マンガの記録の読む手段：前回 → 作品の読む手段 → �
 
 test("完結したマンガの持っている巻の文字", () => {
   const owned = (ranges: Array<{ from: number; to: number }>) => ({ known: true, ranges, reserved: [], place: null, volumeDates: [] });
-  assert.equal(ownedVolumesText(manga({ workState: "finished", total: 10, owned: owned([{ from: 1, to: 10 }]) })), "全巻持ってる");
-  assert.equal(ownedVolumesText(manga({ workState: "finished", total: 20, owned: owned([{ from: 1, to: 5 }, { from: 8, to: 12 }]) })), "10/20巻持ってる");
-  assert.equal(ownedVolumesText(manga({ workState: "finished", total: null, owned: owned([{ from: 1, to: 3 }]) })), "3巻持ってる");
-  assert.equal(ownedVolumesText(manga({ workState: "finished", owned: owned([]) })), "持ってない");
+  assert.equal(ownedVolumesText(manga({ workState: "finished", total: 10, owned: owned([{ from: 1, to: 10 }]) })), "全巻所持");
+  assert.equal(ownedVolumesText(manga({ workState: "finished", total: 20, owned: owned([{ from: 1, to: 5 }, { from: 8, to: 12 }]) })), "10/20巻所持");
+  assert.equal(ownedVolumesText(manga({ workState: "finished", total: null, owned: owned([{ from: 1, to: 3 }]) })), "3巻所持");
+  assert.equal(ownedVolumesText(manga({ workState: "finished", owned: owned([]) })), "未所持");
   assert.equal(ownedVolumesText(manga({ workState: "ongoing", owned: owned([{ from: 1, to: 3 }]) })), "");
 });
 

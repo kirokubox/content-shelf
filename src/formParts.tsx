@@ -25,7 +25,7 @@ export function SegRow<T>({ label, value, choices, onChange, clearValue }: { lab
   );
 }
 
-/** 日付の細かさ。"none"＝分からない（記録を付けない。登録画面だけ）、"unknown"＝日付不明のまま記録を付ける（v0.17.0） */
+/** 日付の細かさ。"none"＝分からない（記録なし。登録画面だけ）、"unknown"＝日付不明のまま記録を付ける（v0.17.0） */
 export type PrecisionChoice = DatePrecision | "none";
 
 const PRECISIONS: { value: PrecisionChoice; label: string }[] = [
@@ -61,7 +61,7 @@ export function DateField({ label, value, precision, today, allowUnknown, allowD
       {precision === "month" && <DateInput type="month" value={value} max={allowFuture ? undefined : today.slice(0, 7)} onChange={(e) => onChange(e.target.value, precision)} aria-label={label} />}
       {precision === "year" && <input className="text-input" inputMode="numeric" value={value} onChange={(e) => onChange(e.target.value, precision)} placeholder="例：2015" aria-label={label} />}
       {precision === "unknown" && <span className="text-input placeholder-box">日付不明</span>}
-      {precision === "none" && <span className="text-input placeholder-box">{noneLabel ? "まだ決まっていない" : "記録を付けない"}</span>}
+      {precision === "none" && <span className="text-input placeholder-box">{noneLabel ? "まだ決まっていない" : "記録なし"}</span>}
     </div>
   );
 }

@@ -25,7 +25,7 @@ const TABS: { id: PurchaseTab; label: string }[] = [
 ];
 
 const EMPTY: Record<PurchaseTab, string> = {
-  planned: "買う予定のものはありません。作品の編集で購入を「買う予定」にするか、マンガに「続きの巻も買う」の印を付けると、ここに並びます。",
+  planned: "購入予定のものはありません。作品の編集で購入を「購入予定」にするか、マンガに「続きの巻も買う」の印を付けると、ここに並びます。",
   reserved: "予約しているものはありません。",
   owned: "持っているものはありません。",
 };
@@ -46,11 +46,11 @@ function itemLine(item: PurchaseItem, tab: PurchaseTab): string {
     // 1冊の目安があれば、巻の数に掛けた「約◯円」を添える（v1.5.0）
     const about = w.pricePerVolume !== null && item.volumes.length > 0 && tab !== "owned" ? `・約${yenText(w.pricePerVolume * item.volumes.length)}` : "";
     if (tab === "planned") {
-      if (item.volumes.length === 0) return "既刊を入れると、まだ買っていない巻が出ます";
-      return `まだ買っていない：${volumesText(item.volumes)}巻（${item.volumes.length}冊）${about}`;
+      if (item.volumes.length === 0) return "既刊を入れると、未購入の巻が出ます";
+      return `未購入 ${volumesText(item.volumes)}巻（${item.volumes.length}冊）${about}`;
     }
-    if (tab === "reserved") return item.volumes.length > 0 ? `予約中：${volumesText(item.volumes)}巻${about}` : "予約済み（巻は未設定）";
-    return w.owned?.ranges.length ? `${rangesDetailText(w.owned.ranges)}巻` : "持ってる（巻は未設定）";
+    if (tab === "reserved") return item.volumes.length > 0 ? `予約中：${volumesText(item.volumes)}巻${about}` : "予約（巻は未設定）";
+    return w.owned?.ranges.length ? `${rangesDetailText(w.owned.ranges)}巻` : "所持（巻は未設定）";
   }
   return [purchaseFormatText(w.purchase.format, w.purchase.store), w.price !== null ? yenText(w.price) : ""].filter(Boolean).join("・");
 }
@@ -154,7 +154,7 @@ function PurchaseRow({ item, tab, today, handlers }: { item: PurchaseItem; tab: 
       {tab !== "owned" && (
         <div className="purchase-actions">
           <button type="button" className="step-btn" onClick={() => (manga ? handlers.onPickVolumes(w, "buy") : handlers.onSetStage(w, "owned"))}>
-            {tab === "reserved" ? "届いた" : "買った"}
+            {tab === "reserved" ? "受け取り" : "買った"}
           </button>
           {tab === "planned" && (
             <button type="button" className="text-btn" onClick={() => (manga ? handlers.onPickVolumes(w, "reserve") : handlers.onSetStage(w, "reserved"))}>
@@ -218,7 +218,7 @@ export function PurchaseView({ data, today, handlers, enabledMedia }: { data: Da
           </div>
           {overdue.length > 0 && (
             <section className="card list-card overdue-card">
-              <p className="pad small overdue-head">発売日を過ぎても予約済みのもの（{overdue.length}件）</p>
+              <p className="pad small overdue-head">発売日を過ぎた予約（{overdue.length}件）</p>
               <ul className="work-list">
                 {overdue.map((i) => <PurchaseRow key={i.work.id} item={i} tab={tab} today={today} handlers={handlers} />)}
               </ul>
@@ -252,7 +252,7 @@ export function ShapeFields({ shape, onChange }: { shape: Shape; onChange: (s: S
 
 /**
  * マンガの巻を選んで「買った」「予約した」。
- * 買った：まだ買っていない巻と予約中の巻から選ぶ（予約中の巻は予約から外れて持っている巻へ）。予約した：まだ買っていない巻から選ぶ。
+ * 買った：未購入の巻と予約中の巻から選ぶ（予約中の巻は予約から外れて持っている巻へ）。予約した：未購入の巻から選ぶ。
  * 持っている巻は出さないので、同じ巻を2回買えない。候補に無い巻は番号で入れられる
  */
 export function VolumePickSheet({ work, mode, onClose, onConfirm }: { work: Work; mode: "buy" | "reserve"; onClose: () => void; onConfirm: (nums: number[], shape: Shape) => void }) {
@@ -294,7 +294,7 @@ export function VolumePickSheet({ work, mode, onClose, onConfirm }: { work: Work
       <div className="form compact">
         {candidates.length > 0 ? (
           <div className="field">
-            <span className="field-label">{mode === "buy" ? "まだ買っていない巻・予約中の巻" : "まだ買っていない巻"}</span>
+            <span className="field-label">{mode === "buy" ? "未購入の巻・予約中の巻" : "未購入の巻"}</span>
             <div className="chips vol-chips">
               {candidates.map((n) => (
                 <button key={n} type="button" className={`chip${picked.has(n) ? " on" : ""}`} aria-pressed={picked.has(n)} onClick={() => toggle(n)}>
@@ -305,7 +305,7 @@ export function VolumePickSheet({ work, mode, onClose, onConfirm }: { work: Work
             {candidates.length > 1 && (
               <div className="vol-quick">
                 <button type="button" className="text-btn" onClick={() => setPicked(new Set(candidates))}>すべて選ぶ</button>
-                <button type="button" className="text-btn" onClick={() => setPicked(new Set())}>選ぶのをやめる</button>
+                <button type="button" className="text-btn" onClick={() => setPicked(new Set())}>選択解除</button>
               </div>
             )}
           </div>
@@ -318,9 +318,9 @@ export function VolumePickSheet({ work, mode, onClose, onConfirm }: { work: Work
         </label>
         <ShapeFields shape={shape} onChange={setShape} />
         {error && <p className="field-error">{error}</p>}
-        <div className="sheet-extra"><button type="button" className="text-btn" onClick={onClose}>やめる</button></div>
+        <div className="sheet-extra"><button type="button" className="text-btn" onClick={onClose}>キャンセル</button></div>
         <div className="sheet-actions save-only">
-          <button type="button" className="primary-btn" onClick={confirm}>{mode === "buy" ? "買ったにする" : "予約したにする"}</button>
+          <button type="button" className="primary-btn" onClick={confirm}>{mode === "buy" ? "購入" : "予約"}</button>
         </div>
       </div>
     </BottomSheet>

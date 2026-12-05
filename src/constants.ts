@@ -2,7 +2,7 @@ import type { Access, DigitalStore, EventKind, LogVia, Medium, ProgressKind, Pur
 import { MANGA_LOG_VIAS, WATCH_LOG_VIAS } from "./types.js";
 
 /** 設定の「このアプリについて」に出す版。package.json の version とそろえる */
-export const APP_VERSION = "1.6.1";
+export const APP_VERSION = "1.6.2";
 
 export const DB_NAME = "content-shelf";
 export const DB_VERSION = 4;
@@ -157,7 +157,7 @@ export const PURCHASE_FORMAT_LABEL: Record<PurchaseFormat, string> = {
 export const PLATFORMS = ["Switch", "スマホ", "PS5", "PS4", "PC", "3DS", "DS", "Wii", "PS2", "ゲームボーイ"];
 
 /** 購入の段階の名前（v0.17.0 で 未所持／購入予定／予約済／所持 から変えた） */
-export const PURCHASE_STAGE_LABEL: Record<PurchaseStage, string> = { none: "持ってない", planned: "買う予定", reserved: "予約済み", owned: "持ってる" };
+export const PURCHASE_STAGE_LABEL: Record<PurchaseStage, string> = { none: "未所持", planned: "購入予定", reserved: "予約", owned: "所持" };
 /** 読む・見る手段の名前 */
 export const ACCESS_LABEL: Record<Exclude<Access, null>, string> = { paper: "紙", digital: "電子", manga_cafe: "漫喫", streaming: "配信", weekly: "週刊誌", rental: "レンタル" };
 /** 電子のときの2段目の名前 */
@@ -216,7 +216,7 @@ export function workStateWord(medium: Medium, state: WorkState): string {
   }
   if (state === "ongoing") return medium === "anime" || medium === "drama" ? "放送中" : kind === "none" ? "進行中" : "連載中";
   if (kind !== "none") return "完結";
-  return medium === "live" ? "開催済" : medium === "movie" || medium === "video" ? "公開済" : "発売済";
+  return medium === "live" ? "開催" : medium === "movie" || medium === "video" ? "公開" : medium === "novel" ? "既刊" : "発売";
 }
 
 /** 編集画面の選択肢（単発ものは「進行中」を出さない） */

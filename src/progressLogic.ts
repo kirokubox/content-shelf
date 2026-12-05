@@ -121,9 +121,9 @@ export function stepForward(work: Work, date: string, today: string, now: string
 /** 位置の表示（例：第12話まで／5巻まで／10月12日号まで） */
 export function positionLabel(work: Work): string {
   const kind = progressKindOf(work);
-  if (kind === "episode") return work.progress ? `第${work.progress}話まで` : "まだ見ていない";
-  if (kind === "volume") return work.progress ? `${work.progress}巻まで` : "まだ読んでいない";
-  if (kind === "issue") return work.readThrough ? "" : "まだ読んでいない";
+  if (kind === "episode") return work.progress ? `第${work.progress}話まで` : "未視聴";
+  if (kind === "volume") return work.progress ? `${work.progress}巻まで` : "未読";
+  if (kind === "issue") return work.readThrough ? "" : "未読";
   return "";
 }
 
@@ -343,9 +343,9 @@ export function ownedVolumesText(work: Pick<Work, "medium" | "workState" | "owne
   const vols = new Set<number>();
   for (const r of work.owned?.ranges ?? []) for (let v = r.from; v <= r.to && v - r.from < 1000; v++) vols.add(v);
   const total = work.total ?? work.latestKnown;
-  if (vols.size === 0) return work.purchase.stage === "owned" ? "持ってる（巻は不明）" : "持ってない";
-  if (total !== null && total > 0) return vols.size >= total ? "全巻持ってる" : `${vols.size}/${total}巻持ってる`;
-  return `${vols.size}巻持ってる`;
+  if (vols.size === 0) return work.purchase.stage === "owned" ? "所持（巻は不明）" : "未所持";
+  if (total !== null && total > 0) return vols.size >= total ? "全巻所持" : `${vols.size}/${total}巻所持`;
+  return `${vols.size}巻所持`;
 }
 
 /** 週刊誌で連載を追っているマンガ（巻を数えない。「＋1巻」を出さず、読み終えたら記録を書く。v1.0.0） */

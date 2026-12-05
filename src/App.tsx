@@ -162,7 +162,7 @@ export default function App() {
     const now = nowIso();
     const on = !work.homePick;
     const others = data.works.filter((w) => w.homePick && w.id !== work.id).map((w) => ({ ...w, homePick: false, updatedAt: now }));
-    void commit({ works: [...others, { ...work, homePick: on, updatedAt: now }] }).then((ok) => { if (ok) showToast(on ? "ホームに出す積読にしました" : "ホームに出す積読から外しました"); });
+    void commit({ works: [...others, { ...work, homePick: on, updatedAt: now }] }).then((ok) => { if (ok) showToast(on ? "ホームに表示しました" : "ホームから外しました"); });
   };
 
   const push = (o: Overlay) => setStack((s) => [...s, o]);
@@ -227,7 +227,7 @@ export default function App() {
     const logs = data.logs.filter((l) => l.workId === work.id && l.deletedAt === null).map((l) => ({ ...l, deletedAt: now }));
     commit({ works: [{ ...work, deletedAt: now, updatedAt: now }], logs });
     setConfirmDelete(null);
-    setStack((s) => s.filter((o) => !(o.kind === "detail" && o.workId === work.id)));
+    setStack((s) => s.filter((o) => !((o.kind === "detail" || o.kind === "editor") && o.workId === work.id)));
     showToast("作品を削除しました", 5000, { label: "取り消す", onClick: () => commit({ works: [work], logs: logs.map((l) => ({ ...l, deletedAt: null })) }) });
   };
 
@@ -437,6 +437,7 @@ export default function App() {
               pick={o.pick ?? null}
               media={visibleMedia(enabledMedia)}
               onCancel={pop}
+              onDelete={w ? () => setConfirmDelete(w) : undefined}
               onSave={(work, firstLogs, created) => {
                 commit({ works: [work], logs: firstLogs, franchises: created.franchises, people: created.people });
                 pop();

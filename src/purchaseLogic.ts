@@ -254,6 +254,8 @@ export interface PurchaseOutlook {
   mangaRest: OutlookGroup & { volumeCount: number };
   /** 対象なのに価格（マンガは1冊の目安）が無い作品 */
   missing: Work[];
+  /** 買う対象だが既刊・全巻数が分からず、巻数を計算できないマンガ */
+  missingVolumes: Work[];
   /** 対象の作品が1件でもあるか */
   hasTarget: boolean;
 }
@@ -282,6 +284,7 @@ export function purchaseOutlook(works: readonly Work[], today: string): Purchase
   const undated: OutlookEntry[] = [];
   const rest: OutlookEntry[] = [];
   const missing = new Map<string, Work>();
+  const missingVolumes = new Map<string, Work>();
   const seen = new Set<string>();
   let hasTarget = false;
 
@@ -291,6 +294,12 @@ export function purchaseOutlook(works: readonly Work[], today: string): Purchase
   };
 
   const items = [...purchaseList(works, "planned", today), ...purchaseList(works, "reserved", today)];
+  for (const work of works) {
+    if (work.deletedAt !== null || work.medium !== "manga" || !(work.purchase.stage === "planned" || work.buying)) continue;
+    if (availableCount(work, "9999-12-31") !== null) continue;
+    missingVolumes.set(work.id, work);
+    hasTarget = true;
+  }
   for (const { work } of items) {
     if (seen.has(work.id)) continue;
     seen.add(work.id);
@@ -332,6 +341,7 @@ export function purchaseOutlook(works: readonly Work[], today: string): Purchase
     undated: group(undated),
     mangaRest: { ...group(rest), volumeCount: rest.reduce((s, e) => s + e.volumes.length, 0) },
     missing: [...missing.values()],
+    missingVolumes: [...missingVolumes.values()],
     hasTarget,
   };
 }

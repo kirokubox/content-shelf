@@ -262,6 +262,7 @@ interface Props {
   data: DataSet;
   /** 検索画面でAniListの作品を選んで来たとき */
   pick?: AnilistMedia | null;
+  focusLatest?: boolean;
   /** 「種類を変える」に出す種類（使う種類）。今の種類は、外してあっても出す */
   media: Medium[];
   onCancel: () => void;
@@ -270,7 +271,7 @@ interface Props {
   onSave: (work: Work, firstLogs: Log[], created: { franchises: Franchise[]; people: Person[] }) => void;
 }
 
-export function WorkEditor({ work, initialMedium, today, data, pick, media, onCancel, onDelete, onSave }: Props) {
+export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest, media, onCancel, onDelete, onSave }: Props) {
   const isNew = work === null;
   // 週刊誌は登録したらすぐ毎週数えたいので、発売日の欄を最初から出す
   const withMagazineSchedule = (x: Work): Work => (x.medium === "magazine" && !x.schedule ? { ...x, schedule: { firstDate: today, firstNumber: 1, skipDates: [] } } : x);
@@ -301,6 +302,10 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
   const [error, setError] = useState("");
   // 上の「保存」で失敗しても気づけるよう、エラーが出たらその位置まで動かす（v1.5.1）
   const errorRef = useRef<HTMLParagraphElement>(null);
+  const latestRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focusLatest) latestRef.current?.scrollIntoView({ block: "center" });
+  }, [focusLatest]);
   useEffect(() => {
     if (error) errorRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [error]);
@@ -607,7 +612,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
             {(kind === "volume" || !scheduleOn) && (
               <label className="field">
                 <span className="field-label">{kind === "episode" ? "放送" : "既刊"}</span>
-                <input className="text-input" inputMode="numeric" value={latestText} onChange={(e) => setLatestText(e.target.value)} placeholder="−" />
+                <input ref={latestRef} className="text-input" inputMode="numeric" value={latestText} onChange={(e) => setLatestText(e.target.value)} placeholder="−" />
               </label>
             )}
             <label className="field">
@@ -617,7 +622,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
           </div>
           {kind === "episode" && (
             <label className="toggle-row">
-              <span>毎週の放送日から、あと何話かを数える（入れると「追っている」に並ぶ）</span>
+                <span>毎週の放送日から、あと何話かを数える（入れると「現在」に並ぶ）</span>
               <input type="checkbox" checked={scheduleOn} onChange={(e) => toggleSchedule(e.target.checked)} />
             </label>
           )}
@@ -734,8 +739,8 @@ export function WorkEditor({ work, initialMedium, today, data, pick, media, onCa
           {w.owned && (
             <label className="toggle-row">
               <span className="toggle-text">
-                続刊を購入
-                <span className="field-hint">新刊と、未購入の巻を知らせます</span>
+                新刊の購入
+                <span className="field-hint">新刊と未購入の巻のお知らせ</span>
               </span>
               <input type="checkbox" checked={w.buying} onChange={(e) => set({ buying: e.target.checked })} />
             </label>

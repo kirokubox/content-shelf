@@ -278,7 +278,7 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
               { label: priceLabel, value: work.medium !== "live" ? priceText : null },
               { label: "1冊の目安", value: perVolumeText },
               { label: "所持の巻", value: work.owned?.ranges.length ? `${rangesDetailText(work.owned.ranges)}巻` : null },
-              { label: "新刊", value: work.buying ? (unbought.length > 0 ? `未購入 ${volumesText(unbought)}巻` : "続刊を購入・未購入なし") : null },
+              { label: "新刊の購入", value: work.buying ? (unbought.length > 0 ? `未購入 ${volumesText(unbought)}巻` : "未購入なし") : null },
               { label: "予約の巻", value: work.owned?.reserved.length ? `${rangesText(work.owned.reserved)}巻` : null },
               { label: "抜け", value: gaps.count > 0 ? `${gaps.count}巻（${gaps.text}）` : null },
               { label: "置き場所", value: placeText },

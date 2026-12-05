@@ -25,13 +25,14 @@ const TABS: { id: PurchaseTab; label: string }[] = [
 ];
 
 const EMPTY: Record<PurchaseTab, string> = {
-  planned: "購入予定のものはありません。作品の編集で購入を「購入予定」にするか、マンガに「続きの巻も買う」の印を付けると、ここに並びます。",
+  planned: "購入予定のものはありません。作品の編集で購入を「購入予定」にするか、マンガに「新刊の購入」の印を付けると、ここに並びます。",
   reserved: "予約しているものはありません。",
   owned: "持っているものはありません。",
 };
 
 export interface PurchaseHandlers {
   onOpen: (work: Work) => void;
+  onEditVolumes: (work: Work) => void;
   /** マンガの巻を選ぶシートを開く */
   onPickVolumes: (work: Work, mode: "buy" | "reserve") => void;
   /** 単巻のものの段階を変える */
@@ -61,7 +62,7 @@ const monthLabel = (month: string, today: string) => {
 };
 
 /** 購入タブの「これからの目安」（v1.5.0）。買う予定と予約済みを合わせた、見るための数字 */
-function OutlookCard({ works, today, onOpen }: { works: readonly Work[]; today: string; onOpen: (w: Work) => void }) {
+function OutlookCard({ works, today, onOpen, onEditVolumes }: { works: readonly Work[]; today: string; onOpen: (w: Work) => void; onEditVolumes: (w: Work) => void }) {
   const o = useMemo(() => purchaseOutlook(works, today), [works, today]);
   const [open, setOpen] = useState<string | null>(null);
   if (!o.hasTarget) return null;
@@ -93,7 +94,7 @@ function OutlookCard({ works, today, onOpen }: { works: readonly Work[]; today: 
     <section className="card outlook-card" aria-label="これからの目安">
       <p className="outlook-head">これからの目安</p>
       {nothing ? (
-        <p className="muted small">価格を入れると、ここに目安が出ます</p>
+        <p className="muted small">価格や既刊を入れると、ここに目安が出ます</p>
       ) : (
         <ul className="outlook-list">
           {o.months.map((m) => <Row key={m.month} id={m.month} label={monthLabel(m.month, today)} group={m} />)}
@@ -114,6 +115,25 @@ function OutlookCard({ works, today, onOpen }: { works: readonly Work[]; today: 
               {o.missing.map((w) => (
                 <li key={w.id}>
                   <button type="button" className="outlook-entry" onClick={() => onOpen(w)}>
+                    <span className="outlook-entry-title">{w.title}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {o.missingVolumes.length > 0 && (
+        <div className="outlook-missing">
+          <button type="button" className="outlook-row muted-row" aria-expanded={open === "missing-volumes"} onClick={() => toggle("missing-volumes")}>
+            <span className="outlook-label">既刊が未入力</span>
+            <span className="outlook-value">{o.missingVolumes.length}件</span>
+          </button>
+          {open === "missing-volumes" && (
+            <ul className="outlook-detail">
+              {o.missingVolumes.map((w) => (
+                <li key={w.id}>
+                  <button type="button" className="outlook-entry" onClick={() => onEditVolumes(w)}>
                     <span className="outlook-entry-title">{w.title}</span>
                   </button>
                 </li>
@@ -207,7 +227,7 @@ export function PurchaseView({ data, today, handlers, enabledMedia }: { data: Da
         </div>
       )}
       </ScrollHideBar>
-      {tab !== "owned" && <OutlookCard works={data.works} today={today} onOpen={handlers.onOpen} />}
+      {tab !== "owned" && <OutlookCard works={data.works} today={today} onOpen={handlers.onOpen} onEditVolumes={handlers.onEditVolumes} />}
       {shown.length === 0 ? (
         <div className="empty"><p>{EMPTY[tab]}</p></div>
       ) : (

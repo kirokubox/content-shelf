@@ -37,7 +37,7 @@ type Overlay =
   | { kind: "cour" }
   | { kind: "detail"; workId: string }
   | { kind: "log"; workId: string; logId: string }
-  | { kind: "editor"; workId: string | null; medium: Medium; pick?: AnilistMedia }
+  | { kind: "editor"; workId: string | null; medium: Medium; pick?: AnilistMedia; focusLatest?: boolean }
   | { kind: "pickMedium" }
   | { kind: "franchise"; id: string }
   | { kind: "person"; id: string };
@@ -282,7 +282,7 @@ export default function App() {
         ) : tab === "continue" ? (
           <ContinueView data={data} handlers={handlers} onAdd={openAdd} enabledMedia={enabledMedia} />
         ) : tab === "purchase" ? (
-          <PurchaseView data={data} today={today} enabledMedia={enabledMedia} handlers={{ onOpen: handlers.onOpen, onPickVolumes: pickVolumes, onSetStage: setStage }} />
+          <PurchaseView data={data} today={today} enabledMedia={enabledMedia} handlers={{ onOpen: handlers.onOpen, onEditVolumes: (w) => push({ kind: "editor", workId: w.id, medium: w.medium, focusLatest: true }), onPickVolumes: pickVolumes, onSetStage: setStage }} />
         ) : tab === "records" ? (
           <RecordsView data={data} onOpen={openRecord} enabledMedia={enabledMedia} />
         ) : (
@@ -435,6 +435,7 @@ export default function App() {
               today={today}
               data={data}
               pick={o.pick ?? null}
+              focusLatest={o.focusLatest}
               media={visibleMedia(enabledMedia)}
               onCancel={pop}
               onDelete={w ? () => setConfirmDelete(w) : undefined}

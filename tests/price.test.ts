@@ -76,3 +76,17 @@ test("これからの目安：マンガの巻は、巻の日付があれば月�
   // 対象が無ければ hasTarget は false
   assert.equal(purchaseOutlook([work("novel", { purchase: { stage: "owned", format: null, store: null }, price: 100 })], TODAY).hasTarget, false);
 });
+
+test("既刊が未入力のマンガは購入予定または新刊の購入の印で目安に残し、金額には加えない", () => {
+  const planned = manga({ latestKnown: null, total: null, buying: false, purchase: { stage: "planned", format: null, store: null } });
+  const buying = manga({ latestKnown: null, total: null });
+  const known = manga({ latestKnown: 5 });
+  const dated = manga({ latestKnown: null, total: null }, { volumeDates: [{ volume: 6, date: day("2027-01-05") }] });
+  const ignored = manga({ latestKnown: null, total: null, buying: false });
+  const deleted = manga({ latestKnown: null, total: null, deletedAt: NOW });
+  const o = purchaseOutlook([planned, buying, known, dated, ignored, deleted], TODAY);
+  assert.deepEqual(o.missingVolumes.map((w) => w.id), [planned.id, buying.id, dated.id]);
+  assert.equal(o.mangaRest.total, 2100);
+  assert.equal(o.months[0].total, 700);
+  assert.equal(purchaseOutlook([buying], TODAY).hasTarget, true);
+});

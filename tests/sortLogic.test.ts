@@ -46,6 +46,18 @@ test("楽しみの日は近い順が既定で、日付の無いものは最後",
   assert.deepEqual(sortItems(items, flipPref(pref), { work: (i) => i.work, expect: (i) => i.date }).map((i) => i.work.id), ["m", "s", "x"]);
 });
 
+test("完結・発売日順：今年の年を表示しない日付も保存された年で正しく並ぶ", () => {
+  const date = (value: string): FuzzyDate => ({ date: value, precision: "day" });
+  const works = [
+    work("a", "A", { medium: "novel", expect: date("2027-01-03") }),
+    work("b", "B", { medium: "novel", expect: date("2026-12-20") }),
+    work("c", "C", { medium: "novel", expect: date("2026-02-01") }),
+    work("d", "D", { medium: "manga", endDate: date("2026-11-30"), expect: date("2027-03-01") }),
+  ];
+  assert.deepEqual(sortWorks(works, choosePref("released"), {}).map((w) => w.id), ["c", "d", "b", "a"]);
+  assert.deepEqual(sortWorks(works, flipPref(choosePref("released")), {}).map((w) => w.id), ["a", "b", "d", "c"]);
+});
+
 test("記憶した並び順：その画面に無い並び順・壊れた値は既定に戻す", () => {
   assert.deepEqual(parseSortPref("continue-partway", null), { key: "title", dir: "asc" });
   assert.deepEqual(parseSortPref("continue-current", { key: "logged", dir: "asc" }), { key: "logged", dir: "asc" });

@@ -51,7 +51,7 @@ export function WorkCard({ work, today, onOpen, onStep, onStepWithDate, onFinish
   const unconsumed = unconsumedCount(work, today);
   const press = useLongPress(() => onStep(work), () => onStepWithDate(work));
   const weekly = isWeeklyManga(work);
-  const position = weekly ? (work.workState === "finished" ? "週刊誌で完結まで" : "週刊誌で追っている") : kind === "issue" && work.readThrough ? `${formatDateShort(work.readThrough)}発売の号まで` : positionLabel(work);
+  const position = weekly ? (work.workState === "finished" ? "週刊誌・完結" : "週刊誌・連載中") : kind === "issue" && work.readThrough ? `${formatDateShort(work.readThrough)}発売の号まで` : positionLabel(work);
   const latest = latestLabel(work, today);
   // 楽しみの日（開催・公開・発売・放送開始）。済の作品には出さない
   const expect = work.status !== "done" ? workExpect(work) : null;

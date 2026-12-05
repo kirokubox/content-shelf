@@ -22,10 +22,10 @@ test("マンガの読む手段：紙・電子は外し、電子・ジャンプ�
   assert.equal(convertMangaAccess(out, NOW).length, 0);
 });
 
-test("週刊誌で読んでいるマンガは、完結前なら続きの「現在」、完結したら「途中」", () => {
+test("連載で読んでいるマンガは、完結前なら続きの「現在」、完結したら「途中」。所持（空）も完結前なら現在", () => {
   assert.equal(continueGroup(manga({ status: "active", access: "weekly", workState: "ongoing" })), "current");
   assert.equal(continueGroup(manga({ status: "active", access: "weekly", workState: "finished" })), "partway");
-  assert.equal(continueGroup(manga({ status: "active", access: null, workState: "ongoing" })), "partway");
+  assert.equal(continueGroup(manga({ status: "active", access: null, workState: "ongoing" })), "current");
 });
 
 test("マンガの記録の読む手段：前回 → 作品の読む手段 → 持っていれば所持", () => {
@@ -33,7 +33,7 @@ test("マンガの記録の読む手段：前回 → 作品の読む手段 → �
   assert.equal(defaultVia(manga({ id: "x", access: "weekly" }), [], today), "weekly");
   assert.equal(defaultVia(manga({ id: "x", access: null, purchase: { stage: "owned", format: "paper", store: null } }), [], today), "own_book");
   assert.equal(defaultVia(manga({ id: "x", access: null }), [], today), null);
-  assert.deepEqual(viaChoicesOf("manga"), ["weekly", "own_book", "manga_cafe", "rental"]);
+  assert.deepEqual(viaChoicesOf("manga"), ["own_book", "weekly", "rental"]);
   assert.equal(viaChoicesOf("anime").includes("weekly" as never), false);
 });
 

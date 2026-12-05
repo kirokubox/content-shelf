@@ -1,5 +1,5 @@
 // 表紙の並びを1枚の画像（PNG）にする。月のまとめの「画像で保存」で使う。
-// 入れるのは見出し（例：2026年11月）と表紙だけ。題名は、表紙の画像が無い作品の代わりの表紙にだけ出る。
+// 入れるのは見出し（例：2026年11月）と表紙だけ。題名は、表紙の画像が無い作品の代わりの表紙（無地の本の装丁風）にだけ出る。
 import { getPhoto } from "./storage";
 import type { Work } from "./types";
 
@@ -129,16 +129,19 @@ export async function buildCoverSheet(heading: string, works: CoverWork[], limit
       ctx.drawImage(cover.source, (cover.width - sw) / 2, (cover.height - sh) / 2, sw, sh, x, y, tileW, tileH);
     } else {
       if (work.coverPhotoId || work.coverUrl) failed += 1;
-      ctx.fillStyle = cssVar(`--kb-cover-${work.medium}`, "#5d676d");
+      // 表紙の無い作品：画面の「無地の本の装丁風」と同じ（淡い紙色の地・上に種類の色の細い帯・題名は小さめに中央、3行まで）
+      ctx.fillStyle = "#f3eee2";
       ctx.fillRect(x, y, tileW, tileH);
-      ctx.fillStyle = cssVar("--kb-cover-text", "#ffffff");
-      const size = Math.round(tileW * 0.105);
-      ctx.font = `800 ${size}px ${fontFamily}`;
+      ctx.fillStyle = cssVar(`--kb-cover-${work.medium}`, "#5d676d");
+      ctx.fillRect(x, y, tileW, Math.max(4, Math.round(tileH * 0.07)));
+      ctx.fillStyle = "#2b2a27";
+      const size = Math.round(tileW * 0.085);
+      ctx.font = `700 ${size}px ${fontFamily}`;
       ctx.textAlign = "center";
-      const inner = tileW - Math.round(tileW * 0.16);
-      const lines = wrapTitle(work.title, inner, 6, (text) => ctx.measureText(text).width);
-      const lineHeight = Math.round(size * 1.35);
-      const top = y + tileH / 2 - ((lines.length - 1) * lineHeight) / 2;
+      const inner = tileW - Math.round(tileW * 0.18);
+      const lines = wrapTitle(work.title, inner, 3, (text) => ctx.measureText(text).width);
+      const lineHeight = Math.round(size * 1.4);
+      const top = y + tileH / 2 + Math.round(tileH * 0.03) - ((lines.length - 1) * lineHeight) / 2;
       lines.forEach((text, n) => ctx.fillText(text, x + tileW / 2, top + n * lineHeight));
       ctx.textAlign = "start";
     }

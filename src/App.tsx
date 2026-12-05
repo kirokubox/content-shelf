@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { applyAnilist, fetchAnilistByIds } from "./anilist";
 import type { AnilistMedia } from "./anilist";
 import { ConfirmSheet } from "./BottomSheet";
+import type { CoverChange } from "./CoverSheets";
 import { MEDIUM_LABEL, PURCHASE_STAGE_LABEL, REFRESH_INTERVAL_MS, hasVia, workStatusWord } from "./constants";
 import { defaultVia } from "./courLogic";
 import { applyChanges, EMPTY_DATA } from "./dataOps";
@@ -11,7 +12,7 @@ import { LogDetail } from "./LogDetail";
 import { LogSheet } from "./LogSheet";
 import { ENABLED_MEDIA_KEY, parseEnabledMedia, toggleMedium, visibleMedia } from "./mediaPrefs";
 import { addCurrentRerun, markNewVolume, progressKindOf, startAgain, stepForward, withAutoStatus } from "./progressLogic";
-import { buyVolumes, reserveVolumes, setPurchaseStage, volumesText } from "./purchaseLogic";
+import { buyVolumes, reserveVolumes, setPurchaseStage, storeCandidates, volumesText } from "./purchaseLogic";
 import type { Shape } from "./purchaseLogic";
 import { PurchaseView, VolumePickSheet } from "./PurchaseView";
 import { FranchiseView, PersonView } from "./RelationViews";
@@ -23,6 +24,7 @@ import type { TabId } from "./TabBar";
 import { ContinueView, CourView, HomeView, RecordsView } from "./TabViews";
 import { SummaryView } from "./SummaryView";
 import { useToast } from "./Toast";
+import { rememberPhoto } from "./useCover";
 import { discsOfLive, splitLiveDiscs } from "./liveDisc";
 import { convertMangaAccess } from "./mangaAccess";
 import { mergeMangaInfo, needsMangaInfo } from "./mangaInfo";
@@ -127,6 +129,33 @@ export default function App() {
       }
     },
     [showToast],
+  );
+
+  /** 詳細から表紙を登録・変更・外す（v1.7.0）。写真は保存してから作品を更新し、古い写真は消す。保存の形は編集画面と同じ */
+  const setCover = useCallback(
+    async (w: Work, change: CoverChange): Promise<boolean> => {
+      const oldPhotoId = w.coverPhotoId;
+      let next: Work = { ...w, updatedAt: nowIso() };
+      try {
+        if (change.kind === "photo") {
+          await putPhotos([change.photo]);
+          rememberPhoto(change.photo);
+          next = { ...next, coverPhotoId: change.photo.id };
+        } else if (change.kind === "url") {
+          next = { ...next, coverPhotoId: null, coverUrl: change.url };
+        } else {
+          next = { ...next, coverPhotoId: null, coverUrl: null };
+        }
+      } catch {
+        showToast("写真を保存できませんでした（端末の空きが足りないかもしれません）", 5000);
+        return false;
+      }
+      const ok = await commit({ works: [next] });
+      if (ok && oldPhotoId && oldPhotoId !== next.coverPhotoId) await deletePhoto(oldPhotoId).catch(() => undefined);
+      if (ok) showToast(change.kind === "clear" ? "表紙を外しました" : "表紙を保存しました");
+      return ok;
+    },
+    [commit, showToast],
   );
 
   /**
@@ -503,6 +532,7 @@ export default function App() {
                 if (ok) showToast(next.rounds > w.rounds ? `今期の再放送を足しました（${next.rounds}周目）` : "今期の再放送を足しました", 5000, { label: "取り消す", onClick: () => commit({ works: [{ ...w, updatedAt: nowIso() }] }) });
               });
             }}
+            onSetCover={(change) => setCover(w, change)}
             onStartAgain={() => {
               commit({ works: [startAgain(w)] });
               showToast(w.medium === "manga" ? "読みかけに戻しました（記録は残っています）" : "続きに戻しました（記録は残っています）", 4000, { label: "取り消す", onClick: () => commit({ works: [{ ...w, updatedAt: nowIso() }] }) });
@@ -535,6 +565,7 @@ export default function App() {
         <VolumePickSheet
           work={workById(volSheet.workId)!}
           mode={volSheet.mode}
+          storeCandidates={storeCandidates(data.works)}
           onClose={() => setVolSheet(null)}
           onConfirm={(nums, shape) => confirmVolumes(workById(volSheet.workId)!, volSheet.mode, nums, shape)}
         />

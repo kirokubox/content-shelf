@@ -1,5 +1,6 @@
 // 集計タブ＝まとめ（v1.4.0）：月／年の2つ。今までの「月のまとめ」「年のまとめ」の中身を、別画面ではなくここに出す。
 // 今週はホームの1行へ、累計は年の画面のいちばん下の「これまで」へ移した。
+import { ScrollChips } from "./ScrollChips";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ConfirmSheet } from "./BottomSheet";
 import { CoverImg } from "./CoverImg";
@@ -97,19 +98,26 @@ function useMediumFilter(summary: Pick<MonthSummary, "byMedium">, enabledMedia: 
   return { media, selected, setMedium };
 }
 
-export function MediumChips({ media, value, onChange }: { media: Medium[]; value: Medium | null; onChange: (m: Medium | null) => void }) {
-  if (media.length < 2) return null;
+/** extra＝種類ではない絞り込みの札（続きタブの「連載」。v1.7.0）。選んでいるあいだは、種類の札は選ばれていない見た目にする */
+export function MediumChips({ media, value, onChange, extra }: { media: Medium[]; value: Medium | null; onChange: (m: Medium | null) => void; extra?: { label: string; on: boolean; onToggle: () => void } }) {
+  if (media.length < 2 && !extra) return null;
+  const extraOn = extra?.on === true;
   return (
-    <div className="chips scroll-chips">
-      <button type="button" className={`chip${value === null ? " on" : ""}`} onClick={() => onChange(null)}>
+    <ScrollChips>
+      <button type="button" className={`chip${value === null && !extraOn ? " on" : ""}`} onClick={() => onChange(null)}>
         すべて
       </button>
       {media.map((m) => (
-        <button key={m} type="button" className={`chip${value === m ? " on" : ""}`} onClick={() => onChange(m)}>
+        <button key={m} type="button" className={`chip${value === m && !extraOn ? " on" : ""}`} onClick={() => onChange(m)}>
           {MEDIUM_LABEL[m]}
         </button>
       ))}
-    </div>
+      {extra && (
+        <button type="button" className={`chip${extraOn ? " on" : ""}`} aria-pressed={extraOn} onClick={extra.onToggle}>
+          {extra.label}
+        </button>
+      )}
+    </ScrollChips>
   );
 }
 

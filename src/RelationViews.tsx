@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ScrollChips } from "./ScrollChips";
 import { subLabel } from "./courLogic";
 import { CoverImg } from "./CoverImg";
 import { MEDIUM_LABEL, mediumTag, workStatusWord } from "./constants";
@@ -36,7 +37,7 @@ function WorkRows({ data, works, onOpen, originalFirst, sort }: { data: DataSet;
         return (
           <li key={w.id}>
             <button type="button" className="list-row" onClick={() => onOpen(w)}>
-              <CoverImg work={w} className="cover-thumb" />
+              <CoverImg work={w} className="cover-thumb" fallback="icon" />
               <span className="list-main">
                 <span className="list-name">
                   {w.title}
@@ -77,13 +78,13 @@ function FilterChips({ works, value, onChange }: { works: Work[]; value: Filter;
   const shown = FILTERS.filter((f) => f.value === "all" || applyFilter(works, f.value).length > 0);
   if (shown.length <= 2) return null;
   return (
-    <div className="chips scroll-chips" role="radiogroup" aria-label="状態で絞り込む">
+    <ScrollChips role="radiogroup" aria-label="状態で絞り込む">
       {shown.map((f) => (
         <button key={f.value} type="button" role="radio" aria-checked={value === f.value} className={`chip${value === f.value ? " on" : ""}`} onClick={() => onChange(f.value)}>
           {f.label} <span className="chip-count">{applyFilter(works, f.value).length}</span>
         </button>
       ))}
-    </div>
+    </ScrollChips>
   );
 }
 

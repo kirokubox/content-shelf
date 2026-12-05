@@ -1,4 +1,4 @@
-import { ACCESSES, DIGITAL_STORES, LOG_VIAS, PURCHASE_FORMATS, PURCHASE_STAGES, SEASONS, WORK_STATES } from "./types.js";
+import { ACCESSES, LOG_VIAS, PURCHASE_FORMATS, PURCHASE_STAGES, SEASONS, WORK_STATES } from "./types.js";
 import type { Access, Cour, DataSet, DigitalStore, FuzzyDate, Log, Person, VolumeDate, VolumeRange, Work } from "./types.js";
 import { isDateKey } from "./dateUtils.js";
 import { normAirSlot } from "./airSlot.js";
@@ -23,8 +23,9 @@ export const EMPTY_DATA: DataSet = { franchises: [], works: [], logs: [], people
 
 const PLACES = ["home", "parents_home", "both", "unknown"] as const;
 
+/** 電子の2段目。v1.7.0 から自由入力の名前（前後の空白は除く）。古い保存値 kindle・jump_plus・other はそのまま残し、表示のときに名前へ読み替える */
 function store(v: unknown): DigitalStore | null {
-  return DIGITAL_STORES.find((s) => s === v) ?? null;
+  return typeof v === "string" && v.trim() ? v.trim().slice(0, 40) : null;
 }
 
 /** 巻の範囲。v0.16 の kindle は 電子＋Kindle へ（何度通しても同じ結果になる） */
@@ -62,7 +63,8 @@ function normVolumeDates(v: unknown): VolumeDate[] {
 /** 読む手段。v0.16 の jump_plus は 電子＋ジャンプ＋ へ */
 function normAccess(access: unknown, accessStore: unknown): { access: Access; accessStore: DigitalStore | null } {
   if (access === "jump_plus") return { access: "digital", accessStore: "jump_plus" };
-  const a = ACCESSES.find((x) => x === access) ?? null;
+  // v1.7.0：漫喫は借り読みにまとめた（読むときにそろえる。保存し直すまで端末の値はそのまま）
+  const a = access === "manga_cafe" ? "rental" : ACCESSES.find((x) => x === access) ?? null;
   return { access: a, accessStore: a === "digital" ? store(accessStore) : null };
 }
 
@@ -130,7 +132,7 @@ export function normalizeWork(w: Work): Work {
 /** 記録に、足りない項目（視聴手段）を補う */
 export function normalizeLog(l: Log): Log {
   const precision = l.datePrecision === "month" || l.datePrecision === "year" || l.datePrecision === "unknown" ? l.datePrecision : l.datePrecision === "day" ? "day" : undefined;
-  const out: Log = { ...l, via: LOG_VIAS.find((v) => v === l.via) ?? null, place: typeof l.place === "string" ? l.place : "", source: typeof l.source === "string" ? l.source : "" };
+  const out: Log = { ...l, via: l.via === "manga_cafe" ? "rental" : LOG_VIAS.find((v) => v === l.via) ?? null, place: typeof l.place === "string" ? l.place : "", source: typeof l.source === "string" ? l.source : "" };
   if (l.photoIds !== undefined) out.photoIds = Array.isArray(l.photoIds) ? [...new Set(l.photoIds.filter((id): id is string => typeof id === "string" && id !== ""))].slice(0, 10) : [];
   if (precision) out.datePrecision = precision;
   else delete out.datePrecision;

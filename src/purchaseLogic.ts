@@ -3,6 +3,7 @@
 import { compareFuzzy, isPastFuzzy, workExpect } from "./expectLogic.js";
 import { nowIso } from "./dateUtils.js";
 import { availableCount } from "./progressLogic.js";
+import { storeName } from "./constants.js";
 import type { DigitalStore, FuzzyDate, Ownership, PurchaseStage, RangeMedium, VolumeRange, Work } from "./types.js";
 
 /** 巻の範囲を巻の番号の並びにする（重なりは1つに） */
@@ -46,6 +47,27 @@ export function unboughtVolumes(work: Work): number[] {
   for (let n = 1; n <= latest && n <= 5000; n += 1) if (!owned.has(n) && !reserved.has(n)) out.add(n);
   for (const v of work.owned?.volumeDates ?? []) if (!owned.has(v.volume) && !reserved.has(v.volume)) out.add(v.volume);
   return Array.from(out).sort((a, b) => a - b);
+}
+
+/**
+ * 電子の2段目の候補（v1.7.0）：その人が前に入れた名前だけ。決め打ちの候補は置かない。
+ * 購入の形・巻の範囲・予約の範囲・読む手段のどれに入れたものも集め、同じ名前は1つにして、よく使う順（同じ回数なら入れた順）に並べる。
+ * 古い保存値（kindle・jump_plus）は名前（Kindle・ジャンプ＋）に読み替え、「その他」（other）は出さない
+ */
+export function storeCandidates(works: readonly Work[]): string[] {
+  const count = new Map<string, number>();
+  const add = (s: DigitalStore | null | undefined) => {
+    const name = storeName(s);
+    if (name) count.set(name, (count.get(name) ?? 0) + 1);
+  };
+  for (const w of works) {
+    if (w.deletedAt !== null) continue;
+    if (w.purchase.format === "digital") add(w.purchase.store);
+    if (w.access === "digital") add(w.accessStore);
+    for (const r of [...(w.owned?.ranges ?? []), ...(w.owned?.reserved ?? [])]) if (r.medium === "digital") add(r.store);
+  }
+  const order = Array.from(count.keys());
+  return order.sort((a, b) => (count.get(b) ?? 0) - (count.get(a) ?? 0) || order.indexOf(a) - order.indexOf(b));
 }
 
 /** 形（紙／電子＋2段目） */

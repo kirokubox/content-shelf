@@ -99,7 +99,7 @@ test("版2→版3：紙はそのまま、Kindle は 電子・Kindle、ジャン�
   // 表示
   assert.equal(shapeText("digital", "kindle"), "電子・Kindle");
   assert.equal(accessText(b.access, b.accessStore), "電子・ジャンプ＋");
-  assert.equal(accessText("manga_cafe", null), "漫喫");
+  assert.equal(accessText("manga_cafe", null), "借り読み");
   assert.equal(purchaseFormatText("digital", null), "電子");
 });
 
@@ -140,7 +140,7 @@ test("書き出し：購入・形・読む手段・楽しみの日・予約中�
     owned: { known: true, ranges: [{ from: 1, to: 3, medium: "digital", store: "kindle" }], reserved: [{ from: 4, to: 4 }], place: null, volumeDates: [{ volume: 4, date: day("2026-12-04") }] },
   };
   const md = buildMarkdown({ franchises: [], people: [], works: [w], logs: [] }, NOW);
-  assert.ok(md.includes("購入：持ってる（電子・Kindle）｜読む手段：漫喫｜発売日：2027"), md);
+  assert.ok(md.includes("購入：持ってる（電子・Kindle）｜読む手段：借り読み｜発売日：2027"), md);
   assert.ok(md.includes("  - 予約中の巻：4"), md);
   assert.ok(md.includes("  - 巻ごとの発売日：4巻 2026-12-04"), md);
 });

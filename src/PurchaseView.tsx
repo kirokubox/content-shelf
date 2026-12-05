@@ -1,12 +1,13 @@
 // 購入画面（v0.17.0）：買う予定／予約済み／持ってる。マンガは巻を選んで「買った」「予約した」
+import { ScrollChips } from "./ScrollChips";
 import { useMemo, useState } from "react";
 import { BottomSheet } from "./BottomSheet";
 import { CoverImg } from "./CoverImg";
-import { DIGITAL_STORE_LABEL, MEDIUM_LABEL, PURCHASE_STAGE_LABEL, expectLabel, mediumTag, purchaseFormatText } from "./constants";
+import { MEDIUM_LABEL, PURCHASE_STAGE_LABEL, expectLabel, mediumTag, purchaseFormatText } from "./constants";
 import { subLabel } from "./courLogic";
 import { formatFuzzy } from "./expectLogic";
 import { InlineUnits, NoWrap } from "./InlineUnits";
-import { SegRow } from "./formParts";
+import { SegRow, StoreField } from "./formParts";
 import { visibleFilterMedia } from "./mediaPrefs";
 import { defaultShape, purchaseList, purchaseOutlook, unboughtVolumes, volumeList, volumesText } from "./purchaseLogic";
 import { SortControl, useSortPref } from "./SortControl";
@@ -14,8 +15,8 @@ import { ScrollHideBar } from "./ScrollHideBar";
 import { authorKeyOf, effectivePref, releasedOf, sortItems } from "./sortLogic";
 import type { SortScope } from "./sortLogic";
 import type { OutlookEntry, OutlookGroup, PurchaseItem, PurchaseTab, Shape } from "./purchaseLogic";
-import type { DataSet, DigitalStore, Medium, RangeMedium, Work } from "./types";
-import { DIGITAL_STORES, MEDIA } from "./types";
+import type { DataSet, Medium, RangeMedium, Work } from "./types";
+import { MEDIA } from "./types";
 import { parseRanges, rangesDetailText } from "./WorkEditor";
 
 const TABS: { id: PurchaseTab; label: string }[] = [
@@ -152,7 +153,7 @@ function PurchaseRow({ item, tab, today, handlers }: { item: PurchaseItem; tab: 
   const line = itemLine(item, tab);
   return (
     <li className={`work-card purchase-card${item.overdue ? " overdue" : ""}`}>
-      <CoverImg work={w} className="cover-thumb card-cover" onClick={() => handlers.onOpen(w)} />
+      <CoverImg work={w} className="cover-thumb card-cover" fallback="icon" onClick={() => handlers.onOpen(w)} />
       <div className="work-body">
         <button type="button" className="work-main" onClick={() => handlers.onOpen(w)}>
           <span className="work-title">
@@ -219,12 +220,12 @@ export function PurchaseView({ data, today, handlers, enabledMedia }: { data: Da
         ))}
       </div>
       {media.length >= 2 && (
-        <div className="chips scroll-chips">
+        <ScrollChips>
           <button type="button" className={`chip${selected === null ? " on" : ""}`} onClick={() => setMedium(null)}>すべて</button>
           {media.map((m) => (
             <button key={m} type="button" className={`chip${selected === m ? " on" : ""}`} onClick={() => setMedium(m)}>{MEDIUM_LABEL[m]}</button>
           ))}
-        </div>
+        </ScrollChips>
       )}
       </ScrollHideBar>
       {tab !== "owned" && <OutlookCard works={data.works} today={today} onOpen={handlers.onOpen} onEditVolumes={handlers.onEditVolumes} />}
@@ -258,13 +259,13 @@ export function PurchaseView({ data, today, handlers, enabledMedia }: { data: Da
   );
 }
 
-/** 形の選択（紙／電子 → Kindle・ジャンプ＋・その他） */
-export function ShapeFields({ shape, onChange }: { shape: Shape; onChange: (s: Shape) => void }) {
+/** 形の選択（紙／電子 → 電子は名前を自由に入れる。候補は前に入れた名前だけ） */
+export function ShapeFields({ shape, candidates, onChange }: { shape: Shape; candidates: readonly string[]; onChange: (s: Shape) => void }) {
   return (
     <>
       <SegRow label="形" value={shape.medium} choices={[{ value: "paper" as RangeMedium, label: "紙" }, { value: "digital" as RangeMedium, label: "電子" }]} onChange={(m) => onChange({ medium: m, store: m === "digital" ? shape.store : null })} clearValue={null} />
       {shape.medium === "digital" && (
-        <SegRow label="電子" value={shape.store} choices={DIGITAL_STORES.map((x) => ({ value: x as DigitalStore | null, label: DIGITAL_STORE_LABEL[x] }))} onChange={(x) => onChange({ ...shape, store: x })} clearValue={null} />
+        <StoreField value={shape.store} candidates={candidates} onChange={(x) => onChange({ ...shape, store: x })} />
       )}
     </>
   );
@@ -275,7 +276,7 @@ export function ShapeFields({ shape, onChange }: { shape: Shape; onChange: (s: S
  * 買った：未購入の巻と予約中の巻から選ぶ（予約中の巻は予約から外れて持っている巻へ）。予約した：未購入の巻から選ぶ。
  * 持っている巻は出さないので、同じ巻を2回買えない。候補に無い巻は番号で入れられる
  */
-export function VolumePickSheet({ work, mode, onClose, onConfirm }: { work: Work; mode: "buy" | "reserve"; onClose: () => void; onConfirm: (nums: number[], shape: Shape) => void }) {
+export function VolumePickSheet({ work, mode, storeCandidates, onClose, onConfirm }: { work: Work; mode: "buy" | "reserve"; storeCandidates: readonly string[]; onClose: () => void; onConfirm: (nums: number[], shape: Shape) => void }) {
   const unbought = unboughtVolumes(work);
   const reserved = volumeList(work.owned?.reserved);
   const owned = new Set(volumeList(work.owned?.ranges));
@@ -336,7 +337,7 @@ export function VolumePickSheet({ work, mode, onClose, onConfirm }: { work: Work
           <span className="field-label">そのほかの巻（番号で）</span>
           <input className="text-input" value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="例：12, 14-15" />
         </label>
-        <ShapeFields shape={shape} onChange={setShape} />
+        <ShapeFields shape={shape} candidates={storeCandidates} onChange={setShape} />
         {error && <p className="field-error">{error}</p>}
         <div className="sheet-extra"><button type="button" className="text-btn" onClick={onClose}>キャンセル</button></div>
         <div className="sheet-actions save-only">

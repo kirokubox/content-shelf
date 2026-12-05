@@ -12,12 +12,12 @@ const RERUN = { year: 2026, season: "fall" as const, kind: "rerun" as const };
 const WEEKLY = { firstDate: "2026-10-05", firstNumber: 1, skipDates: [] };
 const ctx = { today: TODAY, latestVia: null };
 
-test("現在＝放送予定のあるアニメ・週刊誌・連載中で続きの巻も買うマンガ・プレイ中のゲーム。途中＝印のない進行中のマンガ", () => {
+test("現在＝放送予定のあるアニメ・雑誌・完結していない読書中のマンガ・プレイ中のゲーム。購入の印には頼らない（v1.7.0）", () => {
   assert.equal(continueGroup({ ...emptyWork("anime", NOW), title: "a", schedule: WEEKLY }), "current");
   assert.equal(continueGroup({ ...emptyWork("magazine", NOW), title: "a" }), "current");
   assert.equal(continueGroup({ ...emptyWork("manga", NOW), title: "a", buying: true, workState: "ongoing" }), "current");
   assert.equal(continueGroup({ ...emptyWork("game", NOW), title: "g", status: "active" }), "current");
-  assert.equal(continueGroup({ ...emptyWork("manga", NOW), title: "a" }), "partway");
+  assert.equal(continueGroup({ ...emptyWork("manga", NOW), title: "a" }), "current");
   assert.equal(continueGroup({ ...emptyWork("movie", NOW), title: "a", status: "active" }), "partway");
 });
 
@@ -59,7 +59,7 @@ test("もう一度読む：位置を最初に戻して進行中へ（記録は�
   assert.equal(again.status, "active");
   assert.equal(again.progress, null);
   assert.equal(again.completedAt, null);
-  assert.equal(continueGroup(again), "partway");
+  assert.equal(continueGroup(again), "current");
 });
 
 test("アニメ・ドラマは、放送予定か今期のクールが付いた作品だけ現在。どちらも無ければ途中", () => {

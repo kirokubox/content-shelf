@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
+import { ConfirmSheet } from "./BottomSheet";
 import { CoverImg } from "./CoverImg";
+import { CoverSetSheet } from "./CoverSheets";
+import type { CoverChange } from "./CoverSheets";
 import { CLEAR_LABEL, PURCHASE_STAGE_LABEL, UNIT_LABEL, accessText, expectLabel, purchaseFormatText, WEEKDAY_LABEL, doneWord, hasOngoingStatus, mediumTag, workPeopleLabel, workStateWord, workStatusWord } from "./constants";
 import { canAddCurrentRerun, formatCour, subLabel, viaPlaceText } from "./courLogic";
 import { formatDate, formatDateShort, formatLogDate, isoToDateKey, weekdayOf } from "./dateUtils";
@@ -44,6 +47,8 @@ interface Props {
   onStartAgain: () => void;
   /** 今期の再放送のクールを足す（アニメ・ドラマ） */
   onAddRerun: () => void;
+  /** 表紙の登録・変更・取り外し（保存できたら true） */
+  onSetCover: (change: CoverChange) => Promise<boolean>;
 }
 
 type FactItem = { label: string; value: string | null | undefined };
@@ -64,11 +69,12 @@ function Facts({ items }: { items: FactItem[] }) {
   );
 }
 
-export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onOpenPerson, linkedWorks, onOpenWork, today, onBack, onEdit, onStep, onAddLog, onEditLog, onSetStatus, onDelete, onPickVolumes, onToggleHomePick, onNewVolume, onStartAgain, onAddRerun }: Props) {
+export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onOpenPerson, linkedWorks, onOpenWork, today, onBack, onEdit, onStep, onAddLog, onEditLog, onSetStatus, onDelete, onPickVolumes, onToggleHomePick, onNewVolume, onStartAgain, onAddRerun, onSetCover }: Props) {
   const unbought = unboughtVolumes(work);
   const gaps = ownedGapSummary(work);
   const [menu, setMenu] = useState(false);
   const [coverOpen, setCoverOpen] = useState(false);
+  const [coverSheet, setCoverSheet] = useState<"set" | "clear" | null>(null);
   const [showAllPhotos, setShowAllPhotos] = useState(false);
   const hasCover = Boolean(work.coverPhotoId || work.coverUrl);
   useEffect(() => {
@@ -158,11 +164,12 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
     >
       <section className="card">
         <div className="hero">
-          {hasCover ? (
+          {/* 表紙が無いときは枠を出さず、題名と種類のカードだけにする（v1.7.0） */}
+          {hasCover && (
             <button type="button" className="hero-cover-button" aria-label="表紙を拡大" onClick={() => setCoverOpen(true)}>
               <CoverImg work={work} className="hero-cover" lazy={false} size="full" />
             </button>
-          ) : <CoverImg work={work} className="hero-cover" lazy={false} size="full" />}
+          )}
           <div className="hero-body">
             <h2 className="hero-title">{work.title}</h2>
             {subLabel(work) && <p className="hero-sub">{subLabel(work)}</p>}
@@ -172,6 +179,11 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
             </div>
             {/* 状態以外の目印は札にせず、1行の文字で（v0.21.0） */}
             {heroFlags.length > 0 && <p className="hero-flags"><InlineUnits text={heroFlags.join("・")} /></p>}
+            {!hasCover && (
+              <button type="button" className="hero-link" onClick={() => setCoverSheet("set")}>
+                <Icon name="plus" size={14} /> 表紙を追加
+              </button>
+            )}
             {franchise && (
               <button type="button" className="hero-link" onClick={() => onOpenFranchise(franchise)}>
                 シリーズ：{franchise.title} <Icon name="chevron-right" size={14} />
@@ -373,10 +385,25 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
       {coverOpen && (
         <div className="cover-viewer" role="dialog" aria-modal="true" aria-label={`${work.title}の表紙`} onClick={() => setCoverOpen(false)}>
           <CoverImg work={work} className="cover-viewer-image" lazy={false} size="full" />
+          <div className="cover-viewer-actions" onClick={(e) => e.stopPropagation()}>
+            <button type="button" onClick={() => { setCoverOpen(false); setCoverSheet("set"); }}>表紙を変更</button>
+            <button type="button" onClick={() => { setCoverOpen(false); setCoverSheet("clear"); }}>表紙を外す</button>
+          </div>
           <button type="button" className="cover-viewer-close" aria-label="表紙を閉じる" onClick={() => setCoverOpen(false)}>
             <Icon name="close" size={24} />
           </button>
         </div>
+      )}
+      {coverSheet === "set" && <CoverSetSheet title={hasCover ? "表紙を変更" : "表紙を追加"} workId={work.id} onApply={onSetCover} onClose={() => setCoverSheet(null)} />}
+      {coverSheet === "clear" && (
+        <ConfirmSheet
+          title="表紙を外す"
+          message="この作品の表紙を外します。作品や記録は残ります。"
+          confirmLabel="外す"
+          danger
+          onConfirm={() => { void onSetCover({ kind: "clear" }).then(() => setCoverSheet(null)); }}
+          onClose={() => setCoverSheet(null)}
+        />
       )}
     </Screen>
   );

@@ -7,7 +7,7 @@ import { InlineUnits, NoWrap } from "./InlineUnits";
 import { formatDateShort, isoToDateKey } from "./dateUtils";
 import { Icon } from "./Icon";
 import { formatAirSlot } from "./airSlot";
-import { isTsundoku, isWaitingForNewVolume, isWeeklyManga, latestLabel, ownedGapSummary, ownedVolumesText, positionLabel, progressKindOf, roundsLabel, unconsumedCount } from "./progressLogic";
+import { isLoanManga, isTsundoku, isWaitingForNewVolume, isWeeklyManga, latestLabel, ownedGapSummary, ownedVolumesText, positionLabel, progressKindOf, roundsLabel, unconsumedCount } from "./progressLogic";
 import type { Work } from "./types";
 
 /** 押して離したら onTap、長押しなら onLong（＋1の長押しで日付を選ぶ） */
@@ -51,7 +51,7 @@ export function WorkCard({ work, today, onOpen, onStep, onStepWithDate, onFinish
   const unconsumed = unconsumedCount(work, today);
   const press = useLongPress(() => onStep(work), () => onStepWithDate(work));
   const weekly = isWeeklyManga(work);
-  const position = weekly ? (work.workState === "finished" ? "週刊誌・完結" : "週刊誌・連載中") : kind === "issue" && work.readThrough ? `${formatDateShort(work.readThrough)}発売の号まで` : positionLabel(work);
+  const position = weekly ? (work.workState === "finished" ? "連載・完結" : "連載中") : kind === "issue" && work.readThrough ? `${formatDateShort(work.readThrough)}発売の号まで` : positionLabel(work);
   const latest = latestLabel(work, today);
   // 楽しみの日（開催・公開・発売・放送開始）。済の作品には出さない
   const expect = work.status !== "done" ? workExpect(work) : null;
@@ -63,13 +63,13 @@ export function WorkCard({ work, today, onOpen, onStep, onStepWithDate, onFinish
     isTsundoku(work) ? "積み" : "",
     rerun ? "再放送" : "",
     work.rounds >= 2 ? roundsLabel(work) : "",
-    work.medium === "manga" && (work.access === "manga_cafe" || work.access === "rental") ? ACCESS_LABEL[work.access] : "",
+    isLoanManga(work) ? ACCESS_LABEL.rental : "",
     // 完結したマンガは持っている巻を文字で（v1.0.0）
     ownedVolumesText(work),
   ].filter(Boolean);
   return (
     <li className="work-card">
-      <CoverImg work={work} className="cover-thumb card-cover" onClick={() => onOpen(work)} />
+      <CoverImg work={work} className="cover-thumb card-cover" fallback="icon" onClick={() => onOpen(work)} />
       <div className="work-body">
         <button type="button" className="work-main" onClick={() => onOpen(work)}>
           <span className="work-title">

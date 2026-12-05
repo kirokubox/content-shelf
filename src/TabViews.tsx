@@ -11,7 +11,7 @@ import { MEDIA } from "./types";
 import { WorkCard } from "./WorkCard";
 import { visibleFilterMedia, visibleMedia } from "./mediaPrefs";
 import { MediumChips } from "./SummaryView";
-import { continueGroup, hasNext, homeTsundoku, isTsundoku, isWeeklyManga, ownedGapSummary, unconsumedCount } from "./progressLogic";
+import { continueGroup, hasNext, homeTsundoku, continueChipWorks, isLoanManga, isTsundoku, isWeeklyManga, ownedGapSummary, unconsumedCount } from "./progressLogic";
 import { upcomingByMedium } from "./expectLogic";
 import type { UpcomingItem } from "./expectLogic";
 import { countdownText, formatFuzzy, workExpect } from "./expectLogic";
@@ -73,7 +73,7 @@ function RecordRow({ item, onOpen }: { item: RecordItem; onOpen: (item: RecordIt
   return (
     <li>
       <button type="button" className="list-row" onClick={() => onOpen(item)}>
-        <CoverImg work={work} className="cover-thumb record-cover" />
+        <CoverImg work={work} className="cover-thumb record-cover" fallback="icon" />
         <span className="list-main">
           <span className="list-name">
             {work.title}
@@ -100,7 +100,7 @@ function UpcomingRow({ item, today, onOpen }: { item: UpcomingItem; today: strin
   return (
     <li>
       <button type="button" className="list-row" onClick={() => onOpen(work)}>
-        <CoverImg work={work} className="cover-thumb record-cover" />
+        <CoverImg work={work} className="cover-thumb record-cover" fallback="icon" />
         <span className="list-main">
           <span className="list-name">
             {work.title}
@@ -134,7 +134,7 @@ export function HomeView({ data, handlers, onAdd, onGoContinue, onGoCour, onGoRe
   const pick = pickInfo ? data.works.find((w) => w.id === pickInfo.id) ?? null : null;
   const waiting = useMemo(
     () => data.works
-      .filter((w) => w.deletedAt === null && !courIds.has(w.id) && continueGroup(w, { today: handlers.today, latestVia: viaMap.get(w.id) ?? null }) === "current" && hasNext(w, handlers.today))
+      .filter((w) => w.deletedAt === null && !courIds.has(w.id) && continueGroup(w, { today: handlers.today, latestVia: viaMap.get(w.id) ?? null }) === "current" && !isWeeklyManga(w) && hasNext(w, handlers.today))
       .sort((a, b) => (unconsumedCount(b, handlers.today) ?? 0) - (unconsumedCount(a, handlers.today) ?? 0) || b.touchedAt.localeCompare(a.touchedAt))
       .slice(0, 5),
     [data.works, handlers.today, viaMap, courIds],
@@ -224,7 +224,7 @@ export function HomeView({ data, handlers, onAdd, onGoContinue, onGoCour, onGoRe
             {pick && (
               <li>
                 <button type="button" className="list-row" onClick={() => handlers.onOpen(pick)}>
-                  <CoverImg work={pick} className="cover-thumb record-cover" />
+                  <CoverImg work={pick} className="cover-thumb record-cover" fallback="icon" />
                   <span className="list-main">
                     <span className="list-name">{pick.title}</span>
                     <span className="list-sub"><span className="medium-tag">{mediumTag(pick)}</span>{pickInfo?.random ? "今日の1冊" : "積み"}</span>
@@ -263,26 +263,32 @@ const CONTINUE_TABS: { id: ContinueTab; label: string }[] = [
   { id: "planned", label: "予定" },
 ];
 const EMPTY_TEXT: Record<ContinueTab, string> = {
-  current: "現在の作品はありません。今期のクール（本放送・再放送）が付いたアニメ・ドラマ、週刊誌、連載中で「新刊の購入」の印があるマンガ、プレイ中のゲームがここに並びます。",
-  partway: "途中の作品はありません。完結した作品の続き、読みかけのマンガ、読書中の小説、再放送が終わった作品などがここに並びます。",
+  current: "現在の作品はありません。今期のクール（本放送・再放送）が付いたアニメ・ドラマ、雑誌、読書中で完結していないマンガ、プレイ中のゲームがここに並びます。",
+  partway: "途中の作品はありません。完結した作品の続き、借り読みのマンガ、読書中の小説、再放送が終わった作品などがここに並びます。",
   planned: "予定の作品はありません。",
 };
 
 export function ContinueView({ data, handlers, onAdd, enabledMedia }: { data: DataSet; handlers: CardHandlers; onAdd: () => void; enabledMedia: Medium[] | null }) {
   const [tab, setTab] = useState<ContinueTab>("current");
   const [medium, setMedium] = useState<Medium | null>(null);
-  const [cafeOnly, setCafeOnly] = useState(false);
+  const [loanOnly, setLoanOnly] = useState(false);
+  const [serialOnly, setSerialOnly] = useState(false);
+  const [serialOpen, setSerialOpen] = useState(false);
   const [caughtUpOpen, setCaughtUpOpen] = useState(false);
   const [stoppedOpen, setStoppedOpen] = useState(false);
   const live = data.works.filter((w) => w.deletedAt === null);
   const viaMap = useMemo(() => latestViaMap(data.logs), [data.logs]);
   const inTab = live.filter((w) => continueGroup(w, { today: handlers.today, latestVia: viaMap.get(w.id) ?? null }) === tab);
-  const availableMedia = MEDIA.filter((m) => inTab.some((w) => w.medium === m));
+  // 現在では、読む手段が連載のマンガを「マンガ」の札に入れない。連載のマンガがあるときだけ「連載」の札を出す（v1.7.0）
+  const { serial: serialInTab, forMedia: forChips } = continueChipWorks(inTab, tab);
+  const availableMedia = MEDIA.filter((m) => forChips.some((w) => w.medium === m));
   const media = visibleFilterMedia(availableMedia, enabledMedia);
   const selectedMedium = medium !== null && media.includes(medium) ? medium : null;
-  // 読む手段が漫喫のものだけに絞る（漫喫ものが1つでもあるときだけ出す）
-  const hasCafe = inTab.some((w) => w.access === "manga_cafe");
-  const shown = inTab.filter((w) => (selectedMedium === null || w.medium === selectedMedium) && (!cafeOnly || !hasCafe || w.access === "manga_cafe"));
+  const serialActive = serialInTab.length > 0 && serialOnly;
+  // 読む手段が借り読みのものだけに絞る（借り読みのマンガが1つでもあるときだけ出す）
+  const hasLoan = inTab.some(isLoanManga);
+  const base = serialActive ? serialInTab : selectedMedium === null ? inTab : forChips.filter((w) => w.medium === selectedMedium);
+  const shown = base.filter((w) => !loanOnly || !hasLoan || isLoanManga(w));
   // 並び順（v0.19.0）：タブごとに記憶。枠（追いついている・やめたもの・積読を先に）は崩さず、枠の中だけ並べ替える
   const sortScope = tab === "current" ? "continue-current" : tab === "partway" ? "continue-partway" : "continue-planned";
   const [storedSortPref, setSortPref] = useSortPref(sortScope);
@@ -295,35 +301,44 @@ export function ContinueView({ data, handlers, onAdd, enabledMedia }: { data: Da
   let main: Work[];
   let caughtUp: Work[] = [];
   let stopped: Work[] = [];
+  let serial: Work[] = [];
   if (tab === "current") {
-    // 見る・読むものがある（未消化がある）ものを上に。追いついたものはたたむ
-    // 週刊誌で追っているマンガは巻を数えないので、たたまずに上へ（v1.0.0）
-    main = sorted.filter((w) => hasNext(w, handlers.today) || isWeeklyManga(w));
-    caughtUp = sorted.filter((w) => !hasNext(w, handlers.today) && !isWeeklyManga(w));
+    // 見る・読むものがある（未消化がある）ものを上に。最新まで読んだものはたたむ
+    // 連載のマンガは巻を数えないので、「連載」のたたみにまとめる（v1.7.0）
+    serial = sorted.filter(isWeeklyManga);
+    const rest = sorted.filter((w) => !isWeeklyManga(w));
+    main = rest.filter((w) => hasNext(w, handlers.today));
+    caughtUp = rest.filter((w) => !hasNext(w, handlers.today));
   } else if (tab === "partway") {
-    // 既定は題名（読み仮名）順（漫画喫茶で探しやすいよう）。中断は一番下に「やめたもの」としてたたむ
+    // 既定は題名（読み仮名）順（漫画喫茶で探しやすいよう）。中断は一番下に「中断」としてたたむ
     main = sorted.filter((w) => w.status !== "paused");
     stopped = sorted.filter((w) => w.status === "paused");
   } else {
     // 積読（予定＋所持）を先に
     main = [...sorted.filter(isTsundoku), ...sorted.filter((w) => !isTsundoku(w))];
   }
-  const total = main.length + caughtUp.length + stopped.length;
+  const total = main.length + serial.length + caughtUp.length + stopped.length;
+  const serialShown = serialActive || serialOpen;
   return (
     <>
       <ScrollHideBar>
       <div className="segmented" role="tablist">
         {CONTINUE_TABS.map((t) => (
-          <button key={t.id} type="button" role="tab" aria-selected={t.id === tab} className={`seg${t.id === tab ? " on" : ""}`} onClick={() => { setTab(t.id); setMedium(null); }}>
+          <button key={t.id} type="button" role="tab" aria-selected={t.id === tab} className={`seg${t.id === tab ? " on" : ""}`} onClick={() => { setTab(t.id); setMedium(null); setSerialOnly(false); }}>
             {t.label}
           </button>
         ))}
       </div>
-      <MediumChips media={media} value={selectedMedium} onChange={setMedium} />
-      {hasCafe && (
+      <MediumChips
+        media={media}
+        value={selectedMedium}
+        onChange={(m) => { setMedium(m); setSerialOnly(false); }}
+        extra={serialInTab.length > 0 ? { label: "連載", on: serialActive, onToggle: () => { if (!serialActive) setSerialOpen(true); setSerialOnly(!serialActive); } } : undefined}
+      />
+      {hasLoan && (
         <div className="chips">
-          <button type="button" className={`chip${cafeOnly ? " on" : ""}`} aria-pressed={cafeOnly} onClick={() => setCafeOnly(!cafeOnly)}>
-            漫喫
+          <button type="button" className={`chip${loanOnly ? " on" : ""}`} aria-pressed={loanOnly} onClick={() => setLoanOnly(!loanOnly)}>
+            借り読み
           </button>
         </div>
       )}
@@ -345,11 +360,26 @@ export function ContinueView({ data, handlers, onAdd, enabledMedia }: { data: Da
               </ul>
             </section>
           )}
-          {main.length === 0 && tab === "current" && <p className="muted small center">いま見る・読むものはありません。</p>}
+          {main.length === 0 && tab === "current" && !serialActive && <p className="muted small center">いま見る・読むものはありません。</p>}
+          {serial.length > 0 && (
+            <section className="card list-card">
+              <button type="button" className="list-head link-head" aria-expanded={serialShown} onClick={() => { if (serialActive) setSerialOnly(false); setSerialOpen(!serialShown); }}>
+                <h2>連載（{serial.length}作品）</h2>
+                <Icon name={serialShown ? "chevron-up" : "chevron-down"} size={18} />
+              </button>
+              {serialShown && (
+                <ul className="work-list">
+                  {serial.map((w) => (
+                    <WorkCard key={w.id} work={w} {...handlers} />
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
           {caughtUp.length > 0 && (
             <section className="card list-card">
               <button type="button" className="list-head link-head" aria-expanded={caughtUpOpen} onClick={() => setCaughtUpOpen(!caughtUpOpen)}>
-                <h2>追いついている（{caughtUp.length}作品）</h2>
+                <h2>最新まで（{caughtUp.length}作品）</h2>
                 <Icon name={caughtUpOpen ? "chevron-up" : "chevron-down"} size={18} />
               </button>
               {caughtUpOpen && (
@@ -364,7 +394,7 @@ export function ContinueView({ data, handlers, onAdd, enabledMedia }: { data: Da
           {stopped.length > 0 && (
             <section className="card list-card">
               <button type="button" className="list-head link-head" aria-expanded={stoppedOpen} onClick={() => setStoppedOpen(!stoppedOpen)}>
-                <h2>やめたもの {stopped.length}件</h2>
+                <h2>中断（{stopped.length}作品）</h2>
                 <Icon name={stoppedOpen ? "chevron-up" : "chevron-down"} size={18} />
               </button>
               {stoppedOpen && (

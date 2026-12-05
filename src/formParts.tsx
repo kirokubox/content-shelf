@@ -1,6 +1,8 @@
 // 入力画面と記録のシートで使う部品（セグメント・日付の細かさ・どこで）
 import type { DatePrecision, Medium } from "./types";
+import { useEffect, useState } from "react";
 import type { InputHTMLAttributes } from "react";
+import { storeName } from "./constants";
 
 /** 横並びの選択（セグメント）。項目名は左に置いて縦を短くする。allowClear なら選択中をもう一度押すと外す */
 export function SegRow<T>({ label, value, choices, onChange, clearValue }: { label: string; value: T; choices: readonly { value: T; label: string }[]; onChange: (v: T) => void; clearValue?: T }) {
@@ -21,6 +23,37 @@ export function SegRow<T>({ label, value, choices, onChange, clearValue }: { lab
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+/**
+ * 電子の2段目：お店・アプリの名前の自由入力（空でよい。v1.7.0）。
+ * 候補は、その人が前に入れた名前だけ（決め打ちは置かない）。古い保存値（kindle など）は名前に読み替えて見せ、触らなければそのまま残る
+ */
+export function StoreField({ label = "電子", value, candidates, onChange }: { label?: string; value: string | null; candidates: readonly string[]; onChange: (v: string | null) => void }) {
+  const [text, setText] = useState(() => storeName(value));
+  // 行の削除などで外から値が変わったときは、入力欄も合わせる（自分で打った文字は、そのまま残す）
+  useEffect(() => {
+    const now = text.trim();
+    if ((value ?? "") !== now && storeName(value) !== now) setText(storeName(value));
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const change = (t: string) => {
+    setText(t);
+    onChange(t.trim() === "" ? null : t.trim());
+  };
+  const shown = candidates.filter((c) => c !== text.trim()).slice(0, 6);
+  return (
+    <div className="field store-field">
+      <span className="field-label">{label}の名前</span>
+      <input className="text-input" value={text} maxLength={40} onChange={(e) => change(e.target.value)} placeholder="お店・アプリの名前（空でもよい）" aria-label={`${label}の名前`} />
+      {shown.length > 0 && (
+        <div className="chips" aria-label="前に入れた名前">
+          {shown.map((c) => (
+            <button key={c} type="button" className="chip mini" onClick={() => change(c)}>{c}</button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

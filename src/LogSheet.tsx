@@ -117,7 +117,7 @@ export function LogSheet({ work, logs, log, today, newKind, onClose, onSave, onD
         </div>
         {!isProgress && work.medium === "movie" && <PlaceField medium="movie" value={place} onChange={onPlace} />}
         {hasVia(work.medium) && work.medium === "manga" && (
-          // マンガは4つなので横並びで選ぶ（v1.0.0）。選んだものをもう一度押すと外す
+          // マンガは3つ（所持・連載・借り読み）なので横並びで選ぶ（v1.0.0 は4つ）。選んだものをもう一度押すと外す
           <SegRow label={viaFieldLabel(work.medium)} value={via} choices={viaChoicesOf(work.medium).map((v) => ({ value: v as LogVia | null, label: LOG_VIA_LABEL[v] }))} onChange={setVia} clearValue={null} />
         )}
         {hasVia(work.medium) && work.medium !== "manga" && (

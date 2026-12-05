@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { preparePhoto } from "./photos";
 import { deletePhoto, putPhotos } from "./storage";
 import { rememberPhoto, useCoverSrc } from "./useCover";
-import { ACCESS_LABEL, DIGITAL_STORE_LABEL, EDITION_CANDIDATES, expectLabel, shapeText, EVENT_KIND_LABEL, MEDIUM_LABEL, PLATFORMS, PURCHASE_FORMAT_LABEL, PURCHASE_STAGE_LABEL, isStageEvent, WEEKDAY_LABEL, doneWord, hasOngoingStatus, hasVia, purchaseFormatChoices, workPeopleLabel, workStateChoices, workStateWord, workStatusWord } from "./constants";
+import { ACCESS_LABEL, RENTAL_HINT, EDITION_CANDIDATES, expectLabel, shapeText, EVENT_KIND_LABEL, MEDIUM_LABEL, PLATFORMS, PURCHASE_FORMAT_LABEL, PURCHASE_STAGE_LABEL, isStageEvent, WEEKDAY_LABEL, doneWord, hasOngoingStatus, hasVia, purchaseFormatChoices, workPeopleLabel, workStateChoices, workStateWord, workStatusWord } from "./constants";
 import { SEASON_WORD, addCour, courPeriodOf, defaultVia, formatCour, hasCourIn } from "./courLogic";
 import { viaFromPlace } from "./migrate";
 import { dateKeyFromInput, formatDate, formatDateShort, inputFromDateKey, isDateKey, nowIso, weekdayOf } from "./dateUtils";
-import { DateField, DateInput, PlaceField, SegRow, YenField } from "./formParts";
+import { DateField, DateInput, PlaceField, SegRow, StoreField, YenField } from "./formParts";
 import type { PrecisionChoice } from "./formParts";
 import { Icon } from "./Icon";
 import { addCurrentRerun, progressKindOf, withAutoStatus } from "./progressLogic";
@@ -16,8 +16,9 @@ import { airedFromAnilist, courOf, splitPartLabel, workStateOf } from "./anilist
 import type { AnilistMedia } from "./anilist";
 import { AnilistResults } from "./AnilistPicker";
 import { personNames, resolveFranchise, resolvePeople } from "./linkLogic";
+import { storeCandidates } from "./purchaseLogic";
 import type { AirSlot, Access, ClearLevel, Cour, DataSet, DigitalStore, EventKind, FuzzyDate, StoredPhoto, Franchise, Log, Medium, PaperPlace, Person, PurchaseFormat, PurchaseStage, RangeMedium, Season, VolumeDate, VolumeRange, Work, WorkStatus } from "./types";
-import { DIGITAL_STORES, MEDIA, PURCHASE_STAGES, SEASONS, UNKNOWN_DATE } from "./types";
+import { MEDIA, PURCHASE_STAGES, SEASONS, UNKNOWN_DATE } from "./types";
 import { emptyWork, newLog } from "./workFactory";
 import { formatSlotTime, parseSlotTime, toAirSlot } from "./airSlot";
 import { compareTitle } from "./sortLogic";
@@ -72,50 +73,40 @@ function rowsToRanges(rows: RangeRow[]): VolumeRange[] | null {
     const from = Number(r.from.trim().normalize("NFKC"));
     const to = r.to.trim() ? Number(r.to.trim().normalize("NFKC")) : from;
     if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from) return null;
-    out.push({ from, to, medium: r.medium, store: r.medium === "digital" ? r.store : null });
+    out.push({ from, to, medium: r.medium, store: r.medium === "digital" ? r.store?.trim() || null : null });
   }
   return out;
 }
 
-/** 範囲の形の選択肢の値（1段目と2段目を「digital:kindle」のように1つにまとめる） */
-function shapeValue(medium: RangeMedium, store: DigitalStore | null): string {
-  return medium === "digital" ? `digital:${store ?? ""}` : medium ?? "";
-}
-function parseShapeValue(v: string): { medium: RangeMedium; store: DigitalStore | null } {
-  if (v === "paper") return { medium: "paper", store: null };
-  if (v.startsWith("digital")) return { medium: "digital", store: DIGITAL_STORES.find((x) => x === v.slice(8)) ?? null };
-  return { medium: null, store: null };
-}
-
-/** 範囲ごとの形の選択（紙／電子の下に Kindle・ジャンプ＋・その他） */
-function ShapeSelect({ medium, store, label, onChange }: { medium: RangeMedium; store: DigitalStore | null; label: string; onChange: (medium: RangeMedium, store: DigitalStore | null) => void }) {
+/** 範囲ごとの形の選択（不明／紙／電子。電子の名前は行の下に自由入力で出す。v1.7.0） */
+function ShapeSelect({ medium, label, onChange }: { medium: RangeMedium; label: string; onChange: (medium: RangeMedium) => void }) {
   return (
-    <select className="text-input" value={shapeValue(medium, store)} onChange={(e) => { const x = parseShapeValue(e.target.value); onChange(x.medium, x.store); }} aria-label={label}>
+    <select className="text-input" value={medium ?? ""} onChange={(e) => onChange(e.target.value === "paper" ? "paper" : e.target.value === "digital" ? "digital" : null)} aria-label={label}>
       <option value="">形は不明</option>
       <option value="paper">紙</option>
-      <optgroup label="電子">
-        <option value="digital:">電子</option>
-        {DIGITAL_STORES.map((x) => <option key={x} value={`digital:${x}`}>電子・{DIGITAL_STORE_LABEL[x]}</option>)}
-      </optgroup>
+      <option value="digital">電子</option>
     </select>
   );
 }
 
-/** 巻の範囲を、1行ずつ（何巻から・何巻まで・紙かKindleか）入れる */
-function RangeRows({ label, rows, onChange }: { label: string; rows: RangeRow[]; onChange: (rows: RangeRow[]) => void }) {
+/** 巻の範囲を、1行ずつ（何巻から・何巻まで・紙か電子か。電子は名前を自由に入れられる） */
+function RangeRows({ label, rows, candidates, onChange }: { label: string; rows: RangeRow[]; candidates: readonly string[]; onChange: (rows: RangeRow[]) => void }) {
   const update = (i: number, patch: Partial<RangeRow>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   return (
     <div className="field">
       <span className="field-label">{label}</span>
       {rows.map((r, i) => (
-        <div className="range-row" key={i}>
-          <input className="text-input" inputMode="numeric" value={r.from} onChange={(e) => update(i, { from: e.target.value })} placeholder="から" aria-label={`${label}の開始の巻`} />
-          <span className="range-sep">〜</span>
-          <input className="text-input" inputMode="numeric" value={r.to} onChange={(e) => update(i, { to: e.target.value })} placeholder="まで" aria-label={`${label}の終わりの巻`} />
-          <ShapeSelect medium={r.medium} store={r.store} label={`${label}の形`} onChange={(medium, store) => update(i, { medium, store })} />
-          <button type="button" className="icon-btn" aria-label="削除" onClick={() => onChange(rows.filter((_, j) => j !== i))}>
-            <Icon name="close" size={16} />
-          </button>
+        <div key={i}>
+          <div className="range-row">
+            <input className="text-input" inputMode="numeric" value={r.from} onChange={(e) => update(i, { from: e.target.value })} placeholder="から" aria-label={`${label}の開始の巻`} />
+            <span className="range-sep">〜</span>
+            <input className="text-input" inputMode="numeric" value={r.to} onChange={(e) => update(i, { to: e.target.value })} placeholder="まで" aria-label={`${label}の終わりの巻`} />
+            <ShapeSelect medium={r.medium} label={`${label}の形`} onChange={(medium) => update(i, { medium, store: medium === "digital" ? r.store : null })} />
+            <button type="button" className="icon-btn" aria-label="削除" onClick={() => onChange(rows.filter((_, j) => j !== i))}>
+              <Icon name="close" size={16} />
+            </button>
+          </div>
+          {r.medium === "digital" && <StoreField label={`${label}（${r.from || "?"}巻〜）の電子`} value={r.store} candidates={candidates} onChange={(store) => update(i, { store })} />}
         </div>
       ))}
       <button type="button" className="secondary-btn" onClick={() => onChange([...rows, { from: "", to: "", medium: rows[rows.length - 1]?.medium ?? null, store: rows[rows.length - 1]?.store ?? null }])}>
@@ -184,8 +175,8 @@ const CLEAR_CHOICES: { value: ClearLevel; label: string }[] = [
 const STAGE_CHOICES: { value: PurchaseStage; label: string }[] = PURCHASE_STAGES.map((st) => ({ value: st, label: PURCHASE_STAGE_LABEL[st] }));
 /** 読む・見る手段を持てる種類と、その選択肢 */
 function accessChoices(medium: Medium): { value: Access; label: string }[] | null {
-  // マンガは「所持」（空）／週刊誌／漫喫／レンタル（v1.0.0）。紙・電子は購入の欄で分かるので、読む手段には出さない
-  if (medium === "manga") return [{ value: null, label: "所持" }, { value: "weekly", label: ACCESS_LABEL.weekly }, { value: "manga_cafe", label: ACCESS_LABEL.manga_cafe }, { value: "rental", label: ACCESS_LABEL.rental }];
+  // マンガは「所持」（空）／連載（雑誌・アプリ）／借り読み（v1.7.0。v1.0.0 は 所持／週刊誌／漫喫／レンタル）。紙・電子は購入の欄で分かるので、読む手段には出さない
+  if (medium === "manga") return [{ value: null, label: "所持" }, { value: "weekly", label: ACCESS_LABEL.weekly }, { value: "rental", label: ACCESS_LABEL.rental }];
   if (medium === "anime" || medium === "drama" || medium === "movie" || medium === "video") return [{ value: null, label: "なし" }, { value: "streaming", label: ACCESS_LABEL.streaming }];
   return null;
 }
@@ -235,16 +226,14 @@ function VolumeDateRows({ rows, today, onChange }: { rows: VolDateRow[]; today: 
   );
 }
 
-/** 読む・見る手段（マンガは 紙／電子（Kindle・ジャンプ＋・その他）／漫喫） */
+/** 読む・見る手段（マンガは 所持／連載／借り読み。借り読みには「漫喫・レンタル・図書館など」と添える） */
 function AccessFields({ w, set }: { w: Work; set: (patch: Partial<Work>) => void }) {
   const choices = accessChoices(w.medium);
   if (!choices) return null;
   return (
     <>
       <SegRow label={w.medium === "manga" ? "読む手段" : "見る手段"} value={w.access} choices={choices} onChange={(v) => set({ access: v, accessStore: v === "digital" ? w.accessStore : null })} />
-      {w.access === "digital" && (
-        <SegRow label="電子" value={w.accessStore} choices={DIGITAL_STORES.map((x) => ({ value: x as DigitalStore | null, label: DIGITAL_STORE_LABEL[x] }))} onChange={(x) => set({ accessStore: x })} clearValue={null} />
-      )}
+      {w.medium === "manga" && <p className="field-hint access-hint">連載＝雑誌・アプリで話ごとに読む　借り読み＝{RENTAL_HINT}</p>}
     </>
   );
 }
@@ -277,6 +266,8 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
   const withMagazineSchedule = (x: Work): Work => (x.medium === "magazine" && !x.schedule ? { ...x, schedule: { firstDate: today, firstNumber: 1, skipDates: [] } } : x);
   const [w, setW] = useState<Work>(() => work ?? withMagazineSchedule(emptyWork(initialMedium)));
   const kind = progressKindOf(w);
+  // 電子の名前の候補：その人が前に入れたものだけ（v1.7.0）
+  const storeChoices = storeCandidates(data.works);
   const [progressText, setProgressText] = useState(w.progress?.toString() ?? "");
   const [totalText, setTotalText] = useState(w.total?.toString() ?? "");
   const [latestText, setLatestText] = useState(w.latestKnown?.toString() ?? "");
@@ -464,7 +455,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
       title: w.title.trim(),
       kana: w.kana.trim(),
       partLabel: w.partLabel.trim(),
-      purchase: { stage: w.owned && ranges.length > 0 && w.purchase.stage === "none" ? "owned" : w.purchase.stage, format: w.purchase.format, store: w.purchase.format === "digital" ? w.purchase.store : null },
+      purchase: { stage: w.owned && ranges.length > 0 && w.purchase.stage === "none" ? "owned" : w.purchase.stage, format: w.purchase.format, store: w.purchase.format === "digital" ? w.purchase.store?.trim() || null : null },
       accessStore: w.access === "digital" ? w.accessStore : null,
       price: w.medium === "manga" ? null : w.price,
       pricePerVolume: w.medium === "manga" ? w.pricePerVolume : null,
@@ -522,6 +513,8 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
   };
 
   const statusChoices: WorkStatus[] = kind === "none" && !hasOngoingStatus(w.medium) ? ["done", "wish"] : ["active", "wish", "paused", "done"];
+  // 新規でマンガの「読書中」を選んでいるときだけ、読む手段を題名の下へ出す。ほかの組み合わせは今の位置のまま
+  const accessUp = isNew && w.medium === "manga" && w.status === "active";
   const showEpisodes = kind !== "episode" || episodesOpen || w.status === "active" || w.status === "paused";
   const removePerson = (n: string) => setPeople(people.filter((x) => x !== n));
   const draft = JSON.stringify({ w, progressText, totalText, latestText, firstNumberText, rangeRows, reservedRows, skipDraft, expectText, expectPrecision, volDateRows, seenBefore, viewDate, viewPrecision, viewNote, viewRating, viewPlace, franchiseText, people, slotDay, slotTime, personDraft, liveDraft, coverPhotoId: newPhoto?.photo.id ?? null });
@@ -565,6 +558,17 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
             )}
           </div>
         </div>
+        {/* 新しく登録するとき：自分との関係を、題名のすぐ下に大きなボタンで選ぶ（v1.7.0）。マンガの読書中だけ、読む手段もすぐ下に出す */}
+        {isNew && (
+          <div className="status-big" role="radiogroup" aria-label="自分との関係">
+            {(["done", "active", "wish"] as const).filter((s) => statusChoices.includes(s)).map((s) => (
+              <button key={s} type="button" role="radio" aria-checked={w.status === s} className={`status-big-btn${w.status === s ? " on" : ""}`} onClick={() => set({ status: s })}>
+                {workStatusWord(w, s)}
+              </button>
+            ))}
+          </div>
+        )}
+        {accessUp && <AccessFields w={w} set={set} />}
         <div className="photo-row">
           <button type="button" className="secondary-btn small-btn" disabled={photoBusy} onClick={() => photoInput.current?.click()}>
             <Icon name="camera" size={16} /> {photoBusy ? "読み込み中…" : newPhoto || w.coverPhotoId ? "表紙の写真を変える" : "表紙の写真を撮る・選ぶ"}
@@ -590,7 +594,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
           </div>
         )}
         {w.medium === "live" && <SegRow label="区分" value={w.eventKind} choices={EVENT_CHOICES} onChange={(v) => set({ eventKind: v })} />}
-        <SegRow label="状態" value={w.status} choices={statusChoices.map((s) => ({ value: s, label: workStatusWord(w, s) }))} onChange={(s) => set({ status: s })} />
+        {!isNew && <SegRow label="状態" value={w.status} choices={statusChoices.map((s) => ({ value: s, label: workStatusWord(w, s) }))} onChange={(s) => set({ status: s })} />}
         <SegRow label="作品" value={w.workState} choices={workStateChoices(w.medium).map((v) => ({ value: v, label: workStateWord(w.medium, v) }))} onChange={(v) => set({ workState: v })} />
         {(w.medium === "anime" || w.medium === "drama") && <CoursEditor cours={w.cours} today={today} onChange={(cours) => set({ cours })} />}
       </div>
@@ -740,7 +744,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
             <label className="toggle-row">
               <span className="toggle-text">
                 新刊の購入
-                <span className="field-hint">新刊と未購入の巻のお知らせ</span>
+                <span className="field-hint">購入タブに未購入の巻を出します（続きの並びには影響しません）</span>
               </span>
               <input type="checkbox" checked={w.buying} onChange={(e) => set({ buying: e.target.checked })} />
             </label>
@@ -750,7 +754,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
             <>
               <SegRow label="形" value={w.purchase.format} choices={[{ value: "paper" as PurchaseFormat, label: "紙" }, { value: "digital" as PurchaseFormat, label: "電子" }]} onChange={(f) => set({ purchase: { ...w.purchase, format: f, store: f === "digital" ? w.purchase.store : null } })} clearValue={null} />
               {w.purchase.format === "digital" && (
-                <SegRow label="電子" value={w.purchase.store} choices={DIGITAL_STORES.map((x) => ({ value: x as DigitalStore | null, label: DIGITAL_STORE_LABEL[x] }))} onChange={(x) => set({ purchase: { ...w.purchase, store: x } })} clearValue={null} />
+                <StoreField value={w.purchase.store} candidates={storeChoices} onChange={(x) => set({ purchase: { ...w.purchase, store: x } })} />
               )}
             </>
           )}
@@ -767,8 +771,8 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
             <YenField label={w.purchase.stage === "owned" ? "買った価格" : "予定の価格"} value={w.price} onChange={(v) => set({ price: v })} />
           )}
           {w.owned && <YenField label="1冊の目安" value={w.pricePerVolume} onChange={(v) => set({ pricePerVolume: v })} hint="未購入の巻の合計（約）に使います" />}
-          {w.owned && <RangeRows label="所持の巻" rows={rangeRows} onChange={setRangeRows} />}
-          {w.owned && <RangeRows label="予約の巻" rows={reservedRows} onChange={setReservedRows} />}
+          {w.owned && <RangeRows label="所持の巻" rows={rangeRows} candidates={storeChoices} onChange={setRangeRows} />}
+          {w.owned && <RangeRows label="予約の巻" rows={reservedRows} candidates={storeChoices} onChange={setReservedRows} />}
           {w.owned && <VolumeDateRows rows={volDateRows} today={today} onChange={setVolDateRows} />}
           {w.owned && w.purchase.stage === "owned" && (w.purchase.format === "paper" || rangeRows.some((r) => r.medium === "paper")) && (
             <SegRow label="置き場所" value={w.owned.place} choices={PLACES} onChange={(v) => set({ owned: { ...w.owned!, place: v } })} />
@@ -785,10 +789,10 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
               </datalist>
             </label>
           )}
-          {accessChoices(w.medium) && <AccessFields w={w} set={set} />}
+          {accessChoices(w.medium) && !accessUp && <AccessFields w={w} set={set} />}
         </div>
       )}
-      {!hasPurchase(w) && accessChoices(w.medium) && (
+      {!hasPurchase(w) && accessChoices(w.medium) && !accessUp && (
         <div className="form card compact">
           <AccessFields w={w} set={set} />
         </div>

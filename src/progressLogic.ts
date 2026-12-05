@@ -242,7 +242,7 @@ export interface ContinueContext {
  * 続きタブの区分（2026-11-19 v0.17.0 で3つに分け直した。見る・読む・遊ぶの進み具合だけで決め、購入では決めない）。
  * 現在（current）＝作品が進行中で、今追っているもの：
  *   アニメ・ドラマ＝放送予定が入っていて完結していない、または今期のクール（本放送で放送中・再放送）が付いていて最新の記録が配信でない
- *   週刊誌、連載中（完結していない）で「続きの巻も買う」マンガ、プレイ中のゲーム
+ *   雑誌（号で数えるもの）、読書中で完結していない所持・連載のマンガ（v1.7.0。購入の印 buying では決めない）、プレイ中のゲーム
  * 途中（partway）＝関係が進行中で、現在に入らないもの全部（完結した作品・過去作品・再放送が終わった作品・読書中の小説など）。中断もここ（画面で一番下にたたむ）
  * 予定（planned）＝関係が予定のもの。済は null
  */
@@ -251,8 +251,9 @@ export function continueGroup(work: Work, ctx: ContinueContext = { today: "9999-
   if (work.status === "wish") return "planned";
   if (work.status === "paused") return "partway";
   if (work.medium === "game" || work.medium === "magazine") return "current";
-  // 週刊誌で追っているマンガ（完結前）も「現在」（v1.0.0。本人「週刊誌で読んでる作品も完結する前から登録しとこうかな」）
-  if (work.medium === "manga") return (work.buying || work.access === "weekly") && work.workState !== "finished" ? "current" : "partway";
+  // マンガ（読書中。v1.7.0）：作品の状態と読む手段で決める。「新刊の購入」の印（buying）は使わない
+  //   借り読み＝途中（連載中でも）／完結＝途中／それ以外（連載・所持で完結していない。状態の不明・連載前・まだ持っていないものを含む）＝現在
+  if (work.medium === "manga") return isLoanManga(work) || work.workState === "finished" ? "partway" : "current";
   if (progressKindOf(work) === "episode") {
     if (work.schedule && work.workState !== "finished") return "current";
     const period = courPeriodOf(ctx.today);
@@ -264,7 +265,21 @@ export function continueGroup(work: Work, ctx: ContinueContext = { today: "9999-
   return "partway";
 }
 
-/** 中断（休止）か。途中の一番下に「やめたもの」としてたたむ */
+/**
+ * 続きタブの絞り込みの札に使う作品の分け方（v1.7.0）。現在では、読む手段が連載のマンガ（serial）を「マンガ」の札に入れない
+ * （「連載」の札と「連載」のたたみで扱う）。forMedia＝種類の札を数える作品。ほかのタブは分けない
+ */
+export function continueChipWorks<T extends Pick<Work, "medium" | "access" | "status">>(inTab: readonly T[], tab: ContinueGroup): { serial: T[]; forMedia: T[] } {
+  if (tab !== "current") return { serial: [], forMedia: [...inTab] };
+  return { serial: inTab.filter(isWeeklyManga), forMedia: inTab.filter((w) => !isWeeklyManga(w)) };
+}
+
+/** 借り読み（漫喫・レンタル・図書館など）で読むマンガ。manga_cafe は古い保存値 */
+export function isLoanManga(work: Pick<Work, "medium" | "access">): boolean {
+  return work.medium === "manga" && (work.access === "rental" || work.access === "manga_cafe");
+}
+
+/** 中断（休止）か。途中の一番下に「中断」としてたたむ */
 export function isStopped(work: Pick<Work, "status">): boolean {
   return work.status === "paused";
 }
@@ -348,7 +363,7 @@ export function ownedVolumesText(work: Pick<Work, "medium" | "workState" | "owne
   return `${vols.size}巻所持`;
 }
 
-/** 週刊誌で連載を追っているマンガ（巻を数えない。「＋1巻」を出さず、読み終えたら記録を書く。v1.0.0） */
+/** 連載（雑誌・アプリで話ごとに読む）で追っているマンガ（巻を数えない。「＋1巻」を出さず、読み終えたら記録を書く。v1.0.0。v1.7.0 から呼び名が「連載」） */
 export function isWeeklyManga(work: Pick<Work, "medium" | "access" | "status">): boolean {
   return work.medium === "manga" && work.access === "weekly" && work.status !== "done";
 }

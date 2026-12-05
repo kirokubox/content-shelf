@@ -10,11 +10,13 @@ export type ProgressKind = "episode" | "issue" | "volume" | "none";
 export const WORK_STATUSES = ["active", "paused", "wish", "done"] as const;
 export type WorkStatus = (typeof WORK_STATUSES)[number];
 
-/** マンガの巻の範囲ごとの形（紙／電子）。null＝不明。電子のときは store（Kindle・ジャンプ＋・その他）を持つ（v0.17.0） */
+/** マンガの巻の範囲ごとの形（紙／電子）。null＝不明。電子のときは store（買った・読むお店やアプリの名前）を持てる（v0.17.0。v1.7.0 から自由入力） */
 export type RangeMedium = "paper" | "digital" | null;
-/** 電子のときの2段目（どこで買った・読むか） */
-export type DigitalStore = "kindle" | "jump_plus" | "other";
-export const DIGITAL_STORES = ["kindle", "jump_plus", "other"] as const;
+/**
+ * 電子のときの2段目（どこで買った・読むか）。自由に入れた名前の文字（v1.7.0）。
+ * v1.6.3 までの保存値 "kindle"・"jump_plus"・"other" はそのまま残し、表示のときに名前へ読み替える（constants.ts の storeName）
+ */
+export type DigitalStore = string;
 /** 作品の状態（作品側の事実）。null＝分からない。単発ものは upcoming か finished だけ（v0.16.0） */
 export type WorkState = "upcoming" | "ongoing" | "finished" | null;
 export const WORK_STATES = ["upcoming", "ongoing", "finished"] as const;
@@ -39,11 +41,12 @@ export interface Purchase {
   store: DigitalStore | null;
 }
 /**
- * 読む・見る手段（購入とは別）。paper＝紙、digital＝電子（accessStore で Kindle・ジャンプ＋・その他）、manga_cafe＝漫喫、streaming＝配信で見る。
+ * 読む・見る手段（購入とは別）。paper＝紙、digital＝電子（accessStore に名前）、streaming＝配信で見る。
+ * マンガの読む手段は v1.7.0 から 所持（空）／連載（weekly）／借り読み（rental）の3つ。manga_cafe は古いデータの読み込みのために残し、読むとき rental にそろえる。
  * v0.16の jump_plus は digital＋jump_plus へ移した（v0.17.0）
  */
 export type Access = "paper" | "digital" | "manga_cafe" | "streaming" | "weekly" | "rental" | null;
-/** weekly＝週刊誌で読む、rental＝レンタル（v1.0.0）。マンガの読む手段は「週刊誌／漫喫／レンタル」だけを選べる（所持で読むときは空。紙・電子は購入の欄で分かる）。paper・digital は古いデータの読み込みのために残す */
+/** weekly＝連載（雑誌・アプリで話ごとに読む）、rental＝借り読み（漫喫・レンタル・図書館など。v1.0.0 では weekly＝週刊誌、rental＝レンタル、manga_cafe＝漫喫）。所持で読むときは空。paper・digital・manga_cafe は古いデータの読み込みのために残す */
 export const ACCESSES = ["paper", "digital", "manga_cafe", "streaming", "weekly", "rental"] as const;
 /** 日付と細かさ（楽しみの日。記録の日付と同じ考え方で、日・月だけ・年だけ） */
 export interface FuzzyDate {
@@ -58,10 +61,10 @@ export interface VolumeDate {
 }
 /** 記録ごとの視聴手段 */
 export type LogVia = "broadcast" | "rerun" | "streaming" | "disc" | "recording" | "venue" | "weekly" | "own_book" | "manga_cafe" | "rental";
-/** weekly〜rental はマンガの記録の読む手段（v1.0.0。週刊誌／所持／漫喫／レンタル） */
+/** weekly〜rental はマンガの記録の読む手段（v1.0.0 は 週刊誌／所持／漫喫／レンタル。v1.7.0 から 連載／所持／借り読み。manga_cafe は読むとき rental にそろえる） */
 export const LOG_VIAS = ["broadcast", "rerun", "streaming", "disc", "recording", "venue", "weekly", "own_book", "manga_cafe", "rental"] as const;
 /** 種類ごとの記録の手段の選択肢 */
-export const MANGA_LOG_VIAS = ["weekly", "own_book", "manga_cafe", "rental"] as const;
+export const MANGA_LOG_VIAS = ["own_book", "weekly", "rental"] as const;
 export const WATCH_LOG_VIAS = ["broadcast", "rerun", "streaming", "disc", "recording", "venue"] as const;
 /** イベントの区分（v0.9.0）。null＝未設定（LIVEと同じに扱う） */
 export type EventKind = "live" | "fes" | "food" | "exhibit" | "other" | null;

@@ -114,11 +114,10 @@ export function defaultVia(work: Pick<Work, "id" | "medium" | "cours"> & Partial
   return null;
 }
 
-/** マンガの記録の読む手段の既定：作品の読む手段 → 持っていれば「所持」（v1.0.0） */
+/** マンガの記録の読む手段の既定：作品の読む手段（連載・借り読み）→ 持っていれば「所持」（v1.0.0。v1.7.0 から呼び名が 連載／借り読み） */
 export function mangaViaFromWork(work: Partial<Pick<Work, "access" | "purchase">>): LogVia | null {
   if (work.access === "weekly") return "weekly";
-  if (work.access === "manga_cafe") return "manga_cafe";
-  if (work.access === "rental") return "rental";
+  if (work.access === "manga_cafe" || work.access === "rental") return "rental";
   return work.purchase?.stage === "owned" ? "own_book" : null;
 }
 

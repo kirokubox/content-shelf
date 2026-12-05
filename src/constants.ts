@@ -2,7 +2,7 @@ import type { Access, DigitalStore, EventKind, LogVia, Medium, ProgressKind, Pur
 import { MANGA_LOG_VIAS, WATCH_LOG_VIAS } from "./types.js";
 
 /** 設定の「このアプリについて」に出す版。package.json の version とそろえる */
-export const APP_VERSION = "1.6.3";
+export const APP_VERSION = "1.7.0";
 
 export const DB_NAME = "content-shelf";
 export const DB_VERSION = 4;
@@ -16,7 +16,7 @@ export const DATA_VERSION = 3;
 export const MEDIUM_LABEL: Record<Medium, string> = {
   anime: "アニメ",
   drama: "ドラマ",
-  magazine: "週刊誌",
+  magazine: "雑誌",
   manga: "マンガ",
   novel: "小説",
   movie: "映画",
@@ -159,17 +159,26 @@ export const PLATFORMS = ["Switch", "スマホ", "PS5", "PS4", "PC", "3DS", "DS"
 /** 購入の段階の名前（v0.17.0 で 未所持／購入予定／予約済／所持 から変えた） */
 export const PURCHASE_STAGE_LABEL: Record<PurchaseStage, string> = { none: "未所持", planned: "購入予定", reserved: "予約", owned: "所持" };
 /** 読む・見る手段の名前 */
-export const ACCESS_LABEL: Record<Exclude<Access, null>, string> = { paper: "紙", digital: "電子", manga_cafe: "漫喫", streaming: "配信", weekly: "週刊誌", rental: "レンタル" };
-/** 電子のときの2段目の名前 */
-export const DIGITAL_STORE_LABEL: Record<DigitalStore, string> = { kindle: "Kindle", jump_plus: "ジャンプ＋", other: "その他" };
+export const ACCESS_LABEL: Record<Exclude<Access, null>, string> = { paper: "紙", digital: "電子", manga_cafe: "借り読み", streaming: "配信", weekly: "連載", rental: "借り読み" };
+/** 借り読みを選ぶ所に添える言葉 */
+export const RENTAL_HINT = "漫喫・レンタル・図書館など";
+/** v1.6.3 までの電子の2段目の保存値の名前（v1.7.0 から自由入力。古い値は表示のときだけ名前に読み替える。"other"＝その他は名前が無いので出さない） */
+const LEGACY_STORE_NAME: Record<string, string> = { kindle: "Kindle", jump_plus: "ジャンプ＋", other: "" };
+/** 電子の2段目の表示名（古い保存値は名前へ読み替え、自由入力はそのまま。空なら ""） */
+export function storeName(store: DigitalStore | null | undefined): string {
+  if (!store) return "";
+  const t = store.trim();
+  return Object.prototype.hasOwnProperty.call(LEGACY_STORE_NAME, t) ? LEGACY_STORE_NAME[t] : t;
+}
 
 /** 「紙」「電子・Kindle」「電子」の形（巻の範囲・購入の形・読む手段で共通） */
 export function shapeText(medium: RangeMedium | "manga_cafe" | "streaming", store: DigitalStore | null | undefined): string {
   if (medium === null) return "";
   if (medium === "paper") return "紙";
-  if (medium === "manga_cafe") return "漫喫";
+  if (medium === "manga_cafe") return "借り読み";
   if (medium === "streaming") return "配信";
-  return store ? `電子・${DIGITAL_STORE_LABEL[store]}` : "電子";
+  const name = storeName(store);
+  return name ? `電子・${name}` : "電子";
 }
 
 /** 購入の形の名前（マンガの電子は2段目まで） */
@@ -232,10 +241,10 @@ export const LOG_VIA_LABEL: Record<LogVia, string> = {
   disc: "円盤",
   recording: "録画",
   venue: "劇場・会場",
-  weekly: "週刊誌",
+  weekly: "連載",
   own_book: "所持",
-  manga_cafe: "漫喫",
-  rental: "レンタル",
+  manga_cafe: "借り読み",
+  rental: "借り読み",
 };
 
 /** 記録に視聴手段（マンガは読む手段）を出す種類（小説・週刊誌・ゲームは出さない。マンガは v1.0.0 から） */

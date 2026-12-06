@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import AutoGrowTextarea from "./AutoGrowTextarea";
 import { preparePhoto } from "./photos";
 import { deletePhoto, putPhotos } from "./storage";
 import { rememberPhoto, useCoverSrc } from "./useCover";
@@ -317,7 +318,8 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
   const [photoBusy, setPhotoBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
-  const [typed, setTyped] = useState(false);
+  // 文字を打ったかは ref で持つ（state にすると、最初の1文字の input の途中で描き直しが起き、打った文字が消えていた）
+  const typed = useRef(false);
   const initialDraft = useRef<string | null>(null);
   useEffect(() => () => { if (newPhoto) URL.revokeObjectURL(newPhoto.url); }, [newPhoto]);
   const savedCover = useCoverSrc(w);
@@ -519,14 +521,14 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
   const removePerson = (n: string) => setPeople(people.filter((x) => x !== n));
   const draft = JSON.stringify({ w, progressText, totalText, latestText, firstNumberText, rangeRows, reservedRows, skipDraft, expectText, expectPrecision, volDateRows, seenBefore, viewDate, viewPrecision, viewNote, viewRating, viewPlace, franchiseText, people, slotDay, slotTime, personDraft, liveDraft, coverPhotoId: newPhoto?.photo.id ?? null });
   if (initialDraft.current === null) initialDraft.current = draft;
-  const tryCancel = () => typed && draft !== initialDraft.current ? setDiscardOpen(true) : onCancel();
+  const tryCancel = () => typed.current && draft !== initialDraft.current ? setDiscardOpen(true) : onCancel();
 
   return (
     <>
     <Screen
       title={isNew ? "作品を登録" : "作品を編集"}
       onBack={tryCancel}
-      onTextInput={() => setTyped(true)}
+      onTextInput={() => { typed.current = true; }}
       footerSplit={!isNew && !!onDelete}
       footer={<>{!isNew && onDelete && <button type="button" className="secondary-btn danger-text" onClick={onDelete}>削除</button>}<button type="button" className="primary-btn" disabled={saving} onClick={() => void save()}>{saving ? "保存中…" : "保存"}</button></>}
     >
@@ -836,7 +838,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
             <span className="field-label">星</span>
             <Stars value={viewRating} onChange={setViewRating} />
           </div>
-          <textarea className="text-input note-input" rows={3} value={viewNote} onChange={(e) => setViewNote(e.target.value)} placeholder="感想（任意）" aria-label="感想" />
+          <AutoGrowTextarea className="text-input note-input" rows={3} value={viewNote} onChange={(e) => setViewNote(e.target.value)} placeholder="感想（任意）" aria-label="感想" />
         </div>
       )}
 
@@ -891,7 +893,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
         )}
         {(isStageEvent(w) || w.medium === "video") && (
           <>
-            <textarea className="text-input note-input" rows={3} value={w.setlist} onChange={(e) => set({ setlist: e.target.value })} placeholder="セットリスト（1曲ずつ改行）" aria-label="セットリスト" />
+            <AutoGrowTextarea className="text-input note-input" rows={3} value={w.setlist} onChange={(e) => set({ setlist: e.target.value })} placeholder="セットリスト（1曲ずつ改行）" aria-label="セットリスト" />
           </>
         )}
         {w.medium === "video" && (
@@ -937,7 +939,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
             <input className="text-input" inputMode="url" value={w.coverUrl ?? ""} onChange={(e) => set({ coverUrl: e.target.value.trim() || null })} placeholder="https://…" />
           </label>
         </div>
-        <textarea className="text-input note-input" rows={2} value={w.memo} onChange={(e) => set({ memo: e.target.value })} placeholder="メモ（任意）" aria-label="メモ" />
+        <AutoGrowTextarea className="text-input note-input" rows={2} value={w.memo} onChange={(e) => set({ memo: e.target.value })} placeholder="メモ（任意）" aria-label="メモ" />
         {w.legacyNote && <p className="field-hint">移行したときのメモ：{w.legacyNote}</p>}
       </div>
       {error && <p ref={errorRef} className="field-error center" role="alert">{error}</p>}

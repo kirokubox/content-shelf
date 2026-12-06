@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import AutoGrowTextarea from "./AutoGrowTextarea";
 import { BottomSheet, ConfirmSheet } from "./BottomSheet";
 import { LOG_VIA_LABEL, doneWord, hasVia, viaChoicesOf, viaFieldLabel } from "./constants";
 import { defaultVia } from "./courLogic";
@@ -47,7 +48,8 @@ export function LogSheet({ work, logs, log, today, newKind, onClose, onSave, onD
   const [photoBusy, setPhotoBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
-  const [typed, setTyped] = useState(false);
+  // 文字を打ったかは ref で持つ（state にすると、最初の1文字の input の途中で描き直しが起き、打った文字が消えていた）
+  const typed = useRef(false);
   const initialDraft = useRef<string | null>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   // 週刊誌で読み終えた記録には「何巻」が要らない（話数・巻は数えない。v1.2.2）
@@ -99,11 +101,11 @@ export function LogSheet({ work, logs, log, today, newKind, onClose, onSave, onD
   const title = log ? "記録を編集" : isProgress ? `${work.title}：日付を選んで記録` : `${doneWord(work.medium)}記録を追加`;
   const draft = JSON.stringify({ precision, dateText, position, note, rating, place, via, photoIds });
   if (initialDraft.current === null) initialDraft.current = draft;
-  const tryClose = () => typed && draft !== initialDraft.current ? setDiscardOpen(true) : onClose();
+  const tryClose = () => typed.current && draft !== initialDraft.current ? setDiscardOpen(true) : onClose();
   return (
     <>
     <BottomSheet title={title} onClose={tryClose} className="log-input-sheet">
-      <div className="form compact" onInputCapture={(e) => { const target = e.target; if (target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && ["text", "number", "search"].includes(target.type))) setTyped(true); }}>
+      <div className="form compact" onInputCapture={(e) => { const target = e.target; if (target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && ["text", "number", "search"].includes(target.type))) typed.current = true; }}>
         <div className="two-col">
           <DateField label="日付" value={dateText} precision={precision} today={today} allowDateUnknown={!isProgress || precision === "unknown"} onChange={(v, p: PrecisionChoice) => { setDateText(v); if (p !== "none") setPrecision(p); }} />
           {showPosition ? (
@@ -136,7 +138,7 @@ export function LogSheet({ work, logs, log, today, newKind, onClose, onSave, onD
             <Stars value={rating} onChange={setRating} />
           </div>
         )}
-        <textarea className="text-input note-input" rows={isProgress ? 2 : 4} value={note} onChange={(e) => setNote(e.target.value)} placeholder="感想（任意）" aria-label="感想" />
+        <AutoGrowTextarea className="text-input note-input" rows={isProgress ? 2 : 3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="感想（任意）" aria-label="感想" />
         <div className="field">
           <span className="field-label">写真（{photoIds.length}/10枚）</span>
           <LogPhotos ids={photoIds} drafts={newPhotos} onRemove={(id) => setPhotoIds((current) => current.filter((value) => value !== id))} />

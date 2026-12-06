@@ -23,6 +23,7 @@ import { MEDIA, PURCHASE_STAGES, SEASONS, UNKNOWN_DATE } from "./types";
 import { emptyWork, newLog } from "./workFactory";
 import { formatSlotTime, parseSlotTime, toAirSlot } from "./airSlot";
 import { compareTitle } from "./sortLogic";
+import { TEXT_MAX } from "./textLimits";
 
 /** 「1-5, 7」→ [{1,5},{7,7}] */
 export function parseRanges(text: string): VolumeRange[] | null {
@@ -553,10 +554,10 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
           <div className="grow form-stack">
             <label className="field">
               <span className="field-label">タイトル</span>
-              <input className="text-input" value={w.title} onChange={(e) => set({ title: e.target.value })} placeholder={w.medium === "magazine" ? "例：週刊少年ジャンプ" : "作品名"} />
+              <input maxLength={TEXT_MAX.name} className="text-input" value={w.title} onChange={(e) => set({ title: e.target.value })} placeholder={w.medium === "magazine" ? "例：週刊少年ジャンプ" : "作品名"} />
             </label>
             {kind === "episode" && (
-              <input className="text-input" value={w.partLabel} onChange={(e) => set({ partLabel: e.target.value })} placeholder="期・編（例：第2期）" aria-label="期・編" />
+              <input maxLength={TEXT_MAX.short} className="text-input" value={w.partLabel} onChange={(e) => set({ partLabel: e.target.value })} placeholder="期・編（例：第2期）" aria-label="期・編" />
             )}
           </div>
         </div>
@@ -698,7 +699,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
         <div className="form card compact">
           <label className="field">
             <span className="field-label">ハード</span>
-            <input className="text-input" list="platform-list" value={w.platform} onChange={(e) => set({ platform: e.target.value })} placeholder="Switch・スマホなど" />
+            <input maxLength={TEXT_MAX.name} className="text-input" list="platform-list" value={w.platform} onChange={(e) => set({ platform: e.target.value })} placeholder="Switch・スマホなど" />
             <datalist id="platform-list">
               {PLATFORMS.map((x) => <option key={x} value={x} />)}
             </datalist>
@@ -712,7 +713,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
         <div className="form card compact">
           <label className="field">
             <span className="field-label">巻・編</span>
-            <input className="text-input" value={w.partLabel} onChange={(e) => set({ partLabel: e.target.value })} placeholder="例：上巻、第一集" />
+            <input maxLength={TEXT_MAX.short} className="text-input" value={w.partLabel} onChange={(e) => set({ partLabel: e.target.value })} placeholder="例：上巻、第一集" />
           </label>
         </div>
       )}
@@ -785,7 +786,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
           {w.medium !== "game" && (
             <label className="field">
               <span className="field-label">版</span>
-              <input className="text-input" list="edition-list" value={w.edition} onChange={(e) => set({ edition: e.target.value })} placeholder="例：限定版・通常版" />
+              <input maxLength={TEXT_MAX.short} className="text-input" list="edition-list" value={w.edition} onChange={(e) => set({ edition: e.target.value })} placeholder="例：限定版・通常版" />
               <datalist id="edition-list">
                 {EDITION_CANDIDATES.map((x) => <option key={x} value={x} />)}
               </datalist>
@@ -847,7 +848,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
         <div className="two-col">
           <label className="field">
             <span className="field-label">親作品・シリーズ</span>
-            <input className="text-input" list="franchise-list" value={franchiseText} onChange={(e) => setFranchiseText(e.target.value)} placeholder="シリーズ名" />
+            <input maxLength={TEXT_MAX.name} className="text-input" list="franchise-list" value={franchiseText} onChange={(e) => setFranchiseText(e.target.value)} placeholder="シリーズ名" />
             <datalist id="franchise-list">
               {data.franchises.filter((f) => f.deletedAt === null).map((f) => <option key={f.id} value={f.title} />)}
             </datalist>
@@ -856,6 +857,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
             <span className="field-label">{workPeopleLabel(w)}</span>
             <div className="inline-add">
               <input
+                maxLength={TEXT_MAX.name}
                 className="text-input"
                 list="person-list"
                 value={personDraft}
@@ -932,14 +934,14 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
         <div className="two-col">
           <label className="field">
             <span className="field-label">読み仮名</span>
-            <input className="text-input" value={w.kana} onChange={(e) => set({ kana: e.target.value })} placeholder="並べ替えに使う" />
+            <input maxLength={TEXT_MAX.name} className="text-input" value={w.kana} onChange={(e) => set({ kana: e.target.value })} placeholder="並べ替えに使う" />
           </label>
           <label className="field">
             <span className="field-label">画像のURL</span>
             <input className="text-input" inputMode="url" value={w.coverUrl ?? ""} onChange={(e) => set({ coverUrl: e.target.value.trim() || null })} placeholder="https://…" />
           </label>
         </div>
-        <AutoGrowTextarea className="text-input note-input" rows={2} value={w.memo} onChange={(e) => set({ memo: e.target.value })} placeholder="メモ（任意）" aria-label="メモ" />
+        <AutoGrowTextarea maxLength={TEXT_MAX.memo} className="text-input note-input" rows={2} value={w.memo} onChange={(e) => set({ memo: e.target.value })} placeholder="メモ（任意）" aria-label="メモ" />
         {w.legacyNote && <p className="field-hint">移行したときのメモ：{w.legacyNote}</p>}
       </div>
       {error && <p ref={errorRef} className="field-error center" role="alert">{error}</p>}

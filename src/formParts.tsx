@@ -3,6 +3,7 @@ import type { DatePrecision, Medium } from "./types";
 import { useEffect, useState } from "react";
 import type { InputHTMLAttributes } from "react";
 import { storeName } from "./constants";
+import { TEXT_MAX } from "./textLimits";
 
 /** 横並びの選択（セグメント）。項目名は左に置いて縦を短くする。allowClear なら選択中をもう一度押すと外す */
 export function SegRow<T>({ label, value, choices, onChange, clearValue }: { label: string; value: T; choices: readonly { value: T; label: string }[]; onChange: (v: T) => void; clearValue?: T }) {
@@ -46,7 +47,7 @@ export function StoreField({ label = "電子", value, candidates, onChange }: { 
   return (
     <div className="field store-field">
       <span className="field-label">{label}の名前</span>
-      <input className="text-input" value={text} maxLength={40} onChange={(e) => change(e.target.value)} placeholder="お店・アプリの名前（空でもよい）" aria-label={`${label}の名前`} />
+      <input className="text-input" value={text} maxLength={TEXT_MAX.name} onChange={(e) => change(e.target.value)} placeholder="お店・アプリの名前（空でもよい）" aria-label={`${label}の名前`} />
       {shown.length > 0 && (
         <div className="chips" aria-label="前に入れた名前">
           {shown.map((c) => (
@@ -126,7 +127,7 @@ export function PlaceField({ medium, value, onChange }: { medium: Medium; value:
   return (
     <label className="field">
       <span className="field-label">{medium === "live" ? "会場" : "どこで"}</span>
-      <input className="text-input" value={value} onChange={(e) => onChange(e.target.value)} placeholder={medium === "live" ? "例：日本武道館・代々木公園" : "配信・家など"} />
+      <input maxLength={TEXT_MAX.name} className="text-input" value={value} onChange={(e) => onChange(e.target.value)} placeholder={medium === "live" ? "例：日本武道館・代々木公園" : "配信・家など"} />
     </label>
   );
 }

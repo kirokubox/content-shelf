@@ -1,3 +1,8 @@
+import { RecordPeople, useRecordPeople } from "./RecordPeople";
+import { resolvePeople } from "./linkLogic";
+import { isListeningOrChannel } from "./viewLogic";
+import type { Person } from "./types";
+import { EntryTitle } from "./EntryTitle";
 import { useRef, useState } from "react";
 import AutoGrowTextarea from "./AutoGrowTextarea";
 import { BottomSheet, ConfirmSheet } from "./BottomSheet";
@@ -18,18 +23,19 @@ interface Props {
   work: Work;
   /** 視聴手段の既定値（前回の記録）を決めるための、全記録 */
   logs: Log[];
+  people: Person[];
   /** null＝新しい記録 */
   log: Log | null;
   today: string;
   /** 新しい記録の種類（＋1の長押しなら progress） */
   newKind: Log["kind"];
   onClose: () => void;
-  onSave: (log: Log, photos: StoredPhoto[], removedIds: string[]) => Promise<boolean>;
+  onSave: (log: Log, photos: StoredPhoto[], removedIds: string[], created: Person[]) => Promise<boolean>;
   onDelete?: (log: Log) => void;
 }
 
 /** 記録1件の入力・編集（日付・第何話・感想・星・場所） */
-export function LogSheet({ work, logs, log, today, newKind, onClose, onSave, onDelete }: Props) {
+export function LogSheet({ work, people, logs, log, today, newKind, onClose, onSave, onDelete }: Props) {
   const kind = progressKindOf(work);
   const isProgress = (log?.kind ?? newKind) === "progress";
   const defaultPosition = isProgress && (kind === "episode" || kind === "volume") ? String((work.progress ?? 0) + 1) : "";
@@ -39,6 +45,9 @@ export function LogSheet({ work, logs, log, today, newKind, onClose, onSave, onD
   const [position, setPosition] = useState(log?.position?.toString() ?? (log ? "" : defaultPosition));
   const [note, setNote] = useState(log?.note ?? "");
   const [rating, setRating] = useState<number | null>(log?.rating ?? null);
+  const recordPeople = useRecordPeople(people, log?.personIds);
+  const showPeople = isListeningOrChannel(work.medium) || !!log?.personIds?.length;
+  const [entryTitle, setEntryTitle] = useState(log?.entryTitle ?? "");
   const [place, setPlace] = useState(log?.place ?? "");
   const [via, setVia] = useState<LogVia | null>(() => (log ? log.via : hasVia(work.medium) ? defaultVia(work, logs, today) : null));
   const [error, setError] = useState("");
@@ -47,6 +56,7 @@ export function LogSheet({ work, logs, log, today, newKind, onClose, onSave, onD
   const [newPhotos, setNewPhotos] = useState<StoredPhoto[]>([]);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [confirmRemoval, setConfirmRemoval] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
   // 文字を打ったかは ref で持つ（state にすると、最初の1文字の input の途中で描き直しが起き、打った文字が消えていた）
   const typed = useRef(false);
@@ -93,20 +103,21 @@ export function LogSheet({ work, logs, log, today, newKind, onClose, onSave, onD
     const now = nowIso();
     setSaving(true);
     const removedIds = (log?.photoIds ?? []).filter((id) => !photoIds.includes(id));
-    const ok = await onSave({ ...base, date, datePrecision: precision, position: showPosition ? pos : base.position, note: note.trim(), rating, place: place.trim(), via: hasVia(work.medium) ? via : base.via, photoIds, updatedAt: now }, newPhotos.filter((p) => photoIds.includes(p.id)), removedIds);
+    const guests = resolvePeople(people, recordPeople.pending, now);
+    const ok = await onSave({ ...base, personIds: showPeople ? guests.ids : base.personIds, entryTitle: entryTitle.trim() || undefined, date, datePrecision: precision, position: showPosition ? pos : base.position, note: note.trim(), rating, place: place.trim(), via: hasVia(work.medium) ? via : base.via, photoIds, updatedAt: now }, newPhotos.filter((p) => photoIds.includes(p.id)), removedIds, guests.created);
     setSaving(false);
     if (!ok) setError("写真か記録を保存できませんでした。もう一度お試しください");
   };
 
   const title = log ? "記録を編集" : isProgress ? `${work.title}：日付を選んで記録` : `${doneWord(work.medium)}記録を追加`;
-  const draft = JSON.stringify({ precision, dateText, position, note, rating, place, via, photoIds });
+  const draft = JSON.stringify({ precision, dateText, position, note, rating, place, entryTitle, guests: recordPeople.pending, via, photoIds });
   if (initialDraft.current === null) initialDraft.current = draft;
   const tryClose = () => typed.current && draft !== initialDraft.current ? setDiscardOpen(true) : onClose();
   return (
     <>
     <BottomSheet title={title} onClose={tryClose} className="log-input-sheet">
       <div className="form compact" onInputCapture={(e) => { const target = e.target; if (target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && ["text", "number", "search"].includes(target.type))) typed.current = true; }}>
-        <div className="two-col">
+        <div className={showPosition || hasPlace(work.medium) ? "two-col" : undefined}>
           <DateField label="日付" value={dateText} precision={precision} today={today} allowDateUnknown={!isProgress || precision === "unknown"} onChange={(v, p: PrecisionChoice) => { setDateText(v); if (p !== "none") setPrecision(p); }} />
           {showPosition ? (
             <label className="field">
@@ -117,6 +128,8 @@ export function LogSheet({ work, logs, log, today, newKind, onClose, onSave, onD
             <PlaceField medium={work.medium} value={place} onChange={onPlace} />
           ) : <span />}
         </div>
+        {!isProgress && <EntryTitle work={work} logs={logs} value={entryTitle} onChange={setEntryTitle} />}
+        {showPeople && <RecordPeople field={recordPeople} people={people} />}
         {!isProgress && work.medium === "movie" && <PlaceField medium="movie" value={place} onChange={onPlace} />}
         {hasVia(work.medium) && work.medium === "manga" && (
           // マンガは3つ（所持・連載・借り読み）なので横並びで選ぶ（v1.0.0 は4つ）。選んだものをもう一度押すと外す
@@ -153,12 +166,13 @@ export function LogSheet({ work, logs, log, today, newKind, onClose, onSave, onD
         </div>
       </div>
       <div className={`sheet-actions${log && onDelete ? " split" : " save-only"}`}>
-        {log && onDelete && <button type="button" className="secondary-btn danger-text" onClick={() => onDelete(log)}>削除</button>}
+        {log && onDelete && <button type="button" className="secondary-btn danger-text" onClick={() => setConfirmRemoval(true)}>削除</button>}
         <button type="button" className="primary-btn" disabled={photoBusy || saving} onClick={() => void save()}>
           {saving ? "保存中…" : "保存"}
         </button>
       </div>
     </BottomSheet>
+    {confirmRemoval && log && onDelete && <ConfirmSheet title="記録を削除" message="この記録と添付した写真を削除します。作品は残ります。" confirmLabel="削除する" danger onConfirm={() => { setConfirmRemoval(false); onDelete(log); }} onClose={() => setConfirmRemoval(false)} />}
     {discardOpen && <ConfirmSheet title="入力を破棄" message="保存していない入力があります。破棄しますか？" confirmLabel="破棄" cancelLabel="キャンセル" danger onConfirm={onClose} onClose={() => setDiscardOpen(false)} />}
     </>
   );

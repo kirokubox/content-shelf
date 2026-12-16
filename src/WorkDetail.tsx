@@ -110,8 +110,8 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
       if (s === "done" && work.medium === "novel") statusItems.push({ label: "読了", onClick: () => onAddLog("view", true) });
       else statusItems.push({ label: workStatusWord(work, s), onClick: () => onSetStatus(s) });
     }
-  } else {
-    if (work.status === "wish") statusItems.push({ label: workStatusWord(work, "done"), onClick: () => onSetStatus("done") });
+  } else if (work.medium !== "channel") {
+    if (work.status === "wish") statusItems.push({ label: workStatusWord(work, "done"), onClick: () => work.medium === "music" ? onAddLog("view") : onSetStatus("done") });
     else statusItems.push({ label: `${workStatusWord(work, "wish")}に戻す`, onClick: () => onSetStatus("wish") });
   }
   if (work.status !== "wish" && kind !== "none") statusItems.push({ label: workStatusWord(work, "wish"), onClick: () => onSetStatus("wish") });
@@ -343,7 +343,7 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
 
       {work.setlist && (
         <section className="card">
-          <h2 className="card-title">セットリスト</h2>
+          <h2 className="card-title">{work.medium === "music" ? "収録曲" : "セットリスト"}</h2>
           <ol className="setlist">{work.setlist.split(/\n+/).filter((x) => x.trim()).map((x, i) => <li key={i}>{x}</li>)}</ol>
         </section>
       )}
@@ -372,6 +372,7 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
                       {l.position ? `　第${l.position}${unit || "回"}` : ""}
                       {l.issueDate ? `　${formatDateShort(l.issueDate)}発売の号` : ""}
                     </span>
+                    {l.entryTitle && <span className="list-sub wrap">{l.entryTitle}</span>}
                     {viaPlaceText(l) && <span className="list-sub">{viaPlaceText(l)}</span>}
                     {l.note && <span className="list-sub wrap note-excerpt">{l.note}</span>}
                   </span>

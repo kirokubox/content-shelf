@@ -116,7 +116,7 @@ const MOVIE_PLACES = [
 
 /** どこで：映画はボタン、LIVEは会場、ほかは文字で。小説・ゲームは出さない */
 export function hasPlace(medium: Medium): boolean {
-  return medium !== "novel" && medium !== "game" && medium !== "manga" && medium !== "magazine";
+  return medium !== "channel" && medium !== "music" && medium !== "novel" && medium !== "game" && medium !== "manga" && medium !== "magazine";
 }
 
 export function PlaceField({ medium, value, onChange }: { medium: Medium; value: string; onChange: (v: string) => void }) {

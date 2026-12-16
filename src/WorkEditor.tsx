@@ -1,3 +1,6 @@
+import { RecordPeople, useRecordPeople } from "./RecordPeople";
+import { EntryTitle } from "./EntryTitle";
+import { firstView, isListeningOrChannel, withViewDate } from "./viewLogic";
 import { useEffect, useRef, useState } from "react";
 import AutoGrowTextarea from "./AutoGrowTextarea";
 import { preparePhoto } from "./photos";
@@ -185,7 +188,7 @@ function accessChoices(medium: Medium): { value: Access; label: string }[] | nul
 /** 購入の欄を出す種類 */
 /** 購入を持つ種類。円盤は映像作品だけが持つので、イベント（LIVE）には出さない（v0.20.0）。その他は買う物としてのアルバム・本などのため（v1.5.0。形は持たない） */
 function hasPurchase(w: Pick<Work, "medium">): boolean {
-  return w.medium === "manga" || w.medium === "novel" || w.medium === "game" || w.medium === "video" || w.medium === "other";
+  return w.medium === "manga" || w.medium === "novel" || w.medium === "game" || w.medium === "video" || w.medium === "music" || w.medium === "other";
 }
 
 interface VolDateRow {
@@ -259,7 +262,7 @@ interface Props {
   onCancel: () => void;
   onDelete?: () => void;
   /** firstLogs：新規で付ける記録（見た記録・前に見終わっていた「済」の記録） */
-  onSave: (work: Work, firstLogs: Log[], created: { franchises: Franchise[]; people: Person[] }) => void;
+  onSave: (work: Work, firstLogs: Log[], created: { franchises: Franchise[]; people: Person[] }) => Promise<void>;
 }
 
 export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest, media, onCancel, onDelete, onSave }: Props) {
@@ -285,6 +288,8 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
   // 新規：2周目から・読み終わってる（2周目から登録する）
   const [seenBefore, setSeenBefore] = useState(false);
   // 新規の映画・小説などは、その場で「見た記録」も付けられる
+  const recordPeople = useRecordPeople(data.people);
+  const [entryTitle, setEntryTitle] = useState("");
   const [viewDate, setViewDate] = useState(today);
   const [viewPrecision, setViewPrecision] = useState<PrecisionChoice>("day");
   // ドラマの話数は、視聴中・中断のとき以外はたたむ（昔のドラマは「視聴済み」だけで十分。2026-11-01 本人）
@@ -389,7 +394,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
         access: accessChoices(m)?.some((c) => c.value === cur.access) ? cur.access : null,
         accessStore: accessChoices(m)?.some((c) => c.value === cur.access) ? cur.accessStore : null,
         schedule: m === "anime" || m === "drama" || m === "magazine" ? cur.schedule : null,
-        status: progressKindOf({ medium: m }) === "none" && !hasOngoingStatus(m) && (cur.status === "active" || cur.status === "paused") ? "done" : cur.status,
+        status: m === "channel" ? "done" : progressKindOf({ medium: m }) === "none" && !hasOngoingStatus(m) && (cur.status === "active" || cur.status === "paused") ? "done" : cur.status,
       }),
     );
 
@@ -454,7 +459,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
       ...w,
       franchiseId: fr.id,
       personIds: pp.ids,
-      setlist: isStageEvent(w) || w.medium === "video" ? w.setlist.trim() : w.setlist,
+      setlist: isStageEvent(w) || w.medium === "video" || w.medium === "music" ? w.setlist.trim() : w.setlist,
       title: w.title.trim(),
       kana: w.kana.trim(),
       partLabel: w.partLabel.trim(),
@@ -463,7 +468,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
       price: w.medium === "manga" ? null : w.price,
       pricePerVolume: w.medium === "manga" ? w.pricePerVolume : null,
       expect,
-      rounds: isNew && seenBefore ? Math.max(2, w.rounds) : w.rounds,
+      rounds: isNew && !isListeningOrChannel(w.medium) && seenBefore ? Math.max(2, w.rounds) : w.rounds,
       progress: kind === "episode" || kind === "volume" ? progress : null,
       total: kind === "episode" || kind === "volume" ? total : null,
       latestKnown: kind === "episode" && scheduleOn ? null : kind === "episode" || kind === "volume" ? latest : null,
@@ -479,22 +484,22 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
       touchedAt: isNew ? now : w.touchedAt,
     };
     if (next.status === "done" && !next.completedAt) next = { ...next, completedAt: now };
-    if (next.status !== "done") next = { ...next, completedAt: null };
+    if (next.status !== "done") next = { ...next, completedAt: null, completedPrecision: undefined };
     next = withAutoStatus(next, now);
     // 編集で今期の再放送のクールを足したら、詳細の「今期の再放送を足す」と同じく扱う（済なら2周目から）
     const period = courPeriodOf(today);
     if (!isNew && work && !hasCourIn(work, period, "rerun") && hasCourIn(next, period, "rerun")) next = addCurrentRerun(next, today, now);
     const firstLogs: Log[] = [];
     // 2周目から・読み終わってる：日付不明の「済」の記録を1件付けて、2周目から始める
-    if (isNew && seenBefore) firstLogs.push(newLog({ workId: next.id, kind: "view", date: UNKNOWN_DATE, datePrecision: "unknown", note: "", source: "" }, now));
+    if (isNew && !isListeningOrChannel(w.medium) && seenBefore) firstLogs.push(newLog({ workId: next.id, kind: "view", date: UNKNOWN_DATE, datePrecision: "unknown", note: "", source: "" }, now));
     let firstLog: Log | null = null;
     if (isNew && kind === "none" && next.status === "done") {
-      if (viewPrecision !== "none" || viewNote.trim() || viewRating) {
+      if (viewPrecision !== "none" || viewNote.trim() || viewRating || entryTitle.trim()) {
         const p = viewPrecision === "none" ? null : viewPrecision;
         const date = p ? dateKeyFromInput(viewDate, p) : null;
         if (!date || !p) return setError(viewPrecision === "year" ? "年を4桁で入れてください（例：2015）" : viewPrecision === "none" ? "感想・星を残すときは日付（年だけでも可）を入れてください" : `${doneWord(w.medium)}日を選んでください`);
         if (date > today) return setError("先の日付は入れられません");
-        firstLog = newLog({ workId: next.id, kind: "view", date, datePrecision: p, note: viewNote.trim(), rating: viewRating, place: viewPlace.trim(), via: hasVia(w.medium) ? viaFromPlace(viewPlace, w.medium) ?? defaultVia(next, [], today) : null }, now);
+        firstLog = newLog({ workId: next.id, kind: "view", date, datePrecision: p, entryTitle: isListeningOrChannel(w.medium) ? entryTitle.trim() : undefined, note: viewNote.trim(), rating: viewRating, place: isListeningOrChannel(w.medium) ? "" : viewPlace.trim(), via: hasVia(w.medium) ? viaFromPlace(viewPlace, w.medium) ?? defaultVia(next, [], today) : null }, now);
       }
     }
     const oldPhotoId = work?.coverPhotoId ?? null;
@@ -510,9 +515,18 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
       setSaving(false);
       return setError("写真を保存できませんでした（端末の空きが足りないかもしれません）");
     }
+    if (firstLog) {
+      if (isListeningOrChannel(next.medium)) {
+        const guests = resolvePeople([...data.people, ...pp.created], recordPeople.pending, now);
+        firstLog.personIds = guests.ids;
+        pp.created.push(...guests.created);
+      }
+      firstLogs.push(firstLog);
+    }
+    const first = firstView(firstLogs, next.id);
+    if (first && kind === "none" && next.status === "done" && next.medium !== "game") next = withViewDate(next, first);
+    await onSave(next, firstLogs, { franchises: fr.created, people: pp.created });
     setSaving(false);
-    if (firstLog) firstLogs.push(firstLog);
-    onSave(next, firstLogs, { franchises: fr.created, people: pp.created });
   };
 
   const statusChoices: WorkStatus[] = kind === "none" && !hasOngoingStatus(w.medium) ? ["done", "wish"] : ["active", "wish", "paused", "done"];
@@ -520,7 +534,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
   const accessUp = isNew && w.medium === "manga" && w.status === "active";
   const showEpisodes = kind !== "episode" || episodesOpen || w.status === "active" || w.status === "paused";
   const removePerson = (n: string) => setPeople(people.filter((x) => x !== n));
-  const draft = JSON.stringify({ w, progressText, totalText, latestText, firstNumberText, rangeRows, reservedRows, skipDraft, expectText, expectPrecision, volDateRows, seenBefore, viewDate, viewPrecision, viewNote, viewRating, viewPlace, franchiseText, people, slotDay, slotTime, personDraft, liveDraft, coverPhotoId: newPhoto?.photo.id ?? null });
+  const draft = JSON.stringify({ w, progressText, totalText, latestText, firstNumberText, rangeRows, reservedRows, skipDraft, expectText, expectPrecision, volDateRows, seenBefore, viewDate, viewPrecision, viewNote, viewRating, viewPlace, entryTitle, guests: recordPeople.pending, franchiseText, people, slotDay, slotTime, personDraft, liveDraft, coverPhotoId: newPhoto?.photo.id ?? null });
   if (initialDraft.current === null) initialDraft.current = draft;
   const tryCancel = () => typed.current && draft !== initialDraft.current ? setDiscardOpen(true) : onCancel();
 
@@ -553,8 +567,8 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
           {coverSrc && <img className="cover-thumb" src={coverSrc} alt="" />}
           <div className="grow form-stack">
             <label className="field">
-              <span className="field-label">タイトル</span>
-              <input maxLength={TEXT_MAX.name} className="text-input" value={w.title} onChange={(e) => set({ title: e.target.value })} placeholder={w.medium === "magazine" ? "例：週刊少年ジャンプ" : "作品名"} />
+              <span className="field-label">{w.medium === "channel" ? "チャンネル名" : "タイトル"}</span>
+              <input maxLength={TEXT_MAX.name} className="text-input" value={w.title} onChange={(e) => set({ title: e.target.value })} placeholder={w.medium === "channel" ? "配信者名・チャンネル名など" : w.medium === "music" ? "曲名・アルバム名など" : w.medium === "magazine" ? "例：週刊少年ジャンプ" : "作品名"} />
             </label>
             {kind === "episode" && (
               <input maxLength={TEXT_MAX.short} className="text-input" value={w.partLabel} onChange={(e) => set({ partLabel: e.target.value })} placeholder="期・編（例：第2期）" aria-label="期・編" />
@@ -562,7 +576,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
           </div>
         </div>
         {/* 新しく登録するとき：自分との関係を、題名のすぐ下に大きなボタンで選ぶ（v1.7.0）。マンガの読書中だけ、読む手段もすぐ下に出す */}
-        {isNew && (
+        {isNew && w.medium !== "channel" && (
           <div className="status-big" role="radiogroup" aria-label="自分との関係">
             {(["done", "active", "wish"] as const).filter((s) => statusChoices.includes(s)).map((s) => (
               <button key={s} type="button" role="radio" aria-checked={w.status === s} className={`status-big-btn${w.status === s ? " on" : ""}`} onClick={() => set({ status: s })}>
@@ -597,8 +611,8 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
           </div>
         )}
         {w.medium === "live" && <SegRow label="区分" value={w.eventKind} choices={EVENT_CHOICES} onChange={(v) => set({ eventKind: v })} />}
-        {!isNew && <SegRow label="状態" value={w.status} choices={statusChoices.map((s) => ({ value: s, label: workStatusWord(w, s) }))} onChange={(s) => set({ status: s })} />}
-        <SegRow label="作品" value={w.workState} choices={workStateChoices(w.medium).map((v) => ({ value: v, label: workStateWord(w.medium, v) }))} onChange={(v) => set({ workState: v })} />
+        {!isNew && w.medium !== "channel" && <SegRow label="状態" value={w.status} choices={statusChoices.map((s) => ({ value: s, label: workStatusWord(w, s) }))} onChange={(s) => set({ status: s })} />}
+        {w.medium !== "channel" && <SegRow label="作品" value={w.workState} choices={workStateChoices(w.medium).map((v) => ({ value: v, label: workStateWord(w.medium, v) }))} onChange={(v) => set({ workState: v })} />}
         {(w.medium === "anime" || w.medium === "drama") && <CoursEditor cours={w.cours} today={today} onChange={(cours) => set({ cours })} />}
       </div>
 
@@ -802,7 +816,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
       )}
 
       {/* 楽しみの日（発売日・公開日・開催日・放送開始日）。アニメ・ドラマで放送予定があるときは、放送予定の初回を使う */}
-      {w.medium !== "magazine" && (
+      {w.medium !== "channel" && w.medium !== "magazine" && (
         <div className="form card compact">
           {(w.medium === "anime" || w.medium === "drama") && scheduleOn ? (
             <p className="field-hint">{expectLabel(w.medium)}は、放送予定の「数え始める回の放送日」を使います。</p>
@@ -815,7 +829,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
       )}
 
       {/* 新規：2周目から登録する */}
-      {isNew && w.medium !== "live" && w.medium !== "magazine" && (
+      {isNew && !isListeningOrChannel(w.medium) && w.medium !== "live" && w.medium !== "magazine" && (
         <div className="form card compact">
           <label className="toggle-row">
             <span className="toggle-text">
@@ -830,10 +844,12 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
       {/* 新規の単発もの：その場で見た記録（昔の作品は年だけ・不明でもよい） */}
       {isNew && kind === "none" && w.status === "done" && (
         <div className="form card compact">
-          <div className="two-col">
-            <DateField label={`${doneWord(w.medium)}日`} value={viewDate} precision={viewPrecision} today={today} allowUnknown onChange={(v, p) => { setViewDate(v); setViewPrecision(p); }} />
+          <div className={isListeningOrChannel(w.medium) ? undefined : "two-col"}>
+            <DateField label={`${doneWord(w.medium)}日`} value={viewDate} precision={viewPrecision} today={today} allowDateUnknown onChange={(v, p) => { setViewDate(v); setViewPrecision(p); }} />
             {w.medium !== "movie" ? <PlaceField medium={w.medium} value={viewPlace} onChange={setViewPlace} /> : <span />}
           </div>
+          <EntryTitle work={w} logs={data.logs} value={entryTitle} onChange={setEntryTitle} />
+          {isListeningOrChannel(w.medium) && <RecordPeople field={recordPeople} people={data.people} />}
           {w.medium === "movie" && <PlaceField medium="movie" value={viewPlace} onChange={setViewPlace} />}
           <div className="inline-row">
             <span className="field-label">星</span>
@@ -870,6 +886,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
                 <Icon name="plus" size={18} />
               </button>
             </div>
+            {isListeningOrChannel(w.medium) && <span className="field-hint">ここに登録した人物には、この作品の記録がすべて表示されます。</span>}
             <datalist id="person-list">
               {data.people.filter((p) => p.deletedAt === null).map((p) => <option key={p.id} value={p.name} />)}
             </datalist>
@@ -893,9 +910,9 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
             ))}
           </div>
         )}
-        {(isStageEvent(w) || w.medium === "video") && (
+        {(isStageEvent(w) || w.medium === "video" || w.medium === "music") && (
           <>
-            <AutoGrowTextarea className="text-input note-input" rows={3} value={w.setlist} onChange={(e) => set({ setlist: e.target.value })} placeholder="セットリスト（1曲ずつ改行）" aria-label="セットリスト" />
+            <AutoGrowTextarea className="text-input note-input" rows={3} value={w.setlist} onChange={(e) => set({ setlist: e.target.value })} placeholder={w.medium === "music" ? "収録曲（1曲ずつ改行）" : "セットリスト（1曲ずつ改行）"} aria-label={w.medium === "music" ? "収録曲" : "セットリスト"} />
           </>
         )}
         {w.medium === "video" && (

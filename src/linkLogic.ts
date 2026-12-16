@@ -29,19 +29,26 @@ export interface PersonCount {
   person: Person;
   /** その人がつながっている作品・公演の数（消した作品は数えない） */
   works: number;
+  records: number;
 }
 
-/** 人物一覧（v0.18.0）：作品の多い順 → 名前（読み仮名）の順。作品が0件の人も最後に並べる */
+/** 人物一覧：作品と個別指定の記録が多い順 → 名前（読み仮名）の順 */
 export function peopleWithCounts(data: DataSet): PersonCount[] {
   const counts = new Map<string, number>();
   for (const w of data.works) {
     if (w.deletedAt !== null) continue;
     for (const id of new Set(w.personIds)) counts.set(id, (counts.get(id) ?? 0) + 1);
   }
+  const records = new Map<string, number>();
+  const live = new Set(data.works.filter(w => !w.deletedAt).map(w => w.id));
+  for (const log of data.logs) {
+    if (log.deletedAt || !live.has(log.workId)) continue;
+    for (const id of new Set(log.personIds)) records.set(id, (records.get(id) ?? 0) + 1);
+  }
   return data.people
     .filter((p) => p.deletedAt === null)
-    .map((person) => ({ person, works: counts.get(person.id) ?? 0 }))
-    .sort((a, b) => b.works - a.works || (a.person.kana || a.person.name).localeCompare(b.person.kana || b.person.name, "ja"));
+    .map((person) => ({ person, works: counts.get(person.id) ?? 0, records: records.get(person.id) ?? 0 }))
+    .sort((a, b) => b.works + b.records - a.works - a.records || (a.person.kana || a.person.name).localeCompare(b.person.kana || b.person.name, "ja"));
 }
 
 /** 人物の名前の並びから id を決める。無い人は新しく作る。同じ人は1回だけ */
@@ -66,10 +73,35 @@ export function worksOfFranchise(data: DataSet, franchiseId: string): Work[] {
   return data.works.filter((w) => w.deletedAt === null && w.franchiseId === franchiseId);
 }
 
+/** 作品の関連と個別指定が重なっても1記録につき1行。 */
+export function recordsOfPerson(data: DataSet, id: string) {
+  const works = new Map(data.works.filter(w => !w.deletedAt).map(w => [w.id,w]));
+  return data.logs.flatMap(log => {
+    const work = works.get(log.workId);
+    const direct = log.personIds?.includes(id) ?? false;
+    if (!work || log.deletedAt || (!direct && !work.personIds.includes(id))) return [];
+    return [{ log, work, direct }];
+  }).sort((a,b) => b.log.date.localeCompare(a.log.date) || b.log.createdAt.localeCompare(a.log.createdAt));
+}
+
+export function unlinkPerson(data: DataSet, id: string, now: string): Partial<DataSet> {
+  const person = data.people.find(p => p.id === id);
+  if (!person) return {};
+  return {
+    people: [{ ...person, deletedAt: now, updatedAt: now }],
+    works: data.works.filter(w => w.personIds.includes(id)).map(w => ({
+      ...w, personIds: w.personIds.filter(x => x !== id), updatedAt: now
+    })),
+    logs: data.logs.filter(l => l.personIds?.includes(id)).map(l => ({
+      ...l, personIds: l.personIds?.filter(x => x !== id), updatedAt: now
+    })),
+  };
+}
+
 export function worksOfPerson(data: DataSet, personId: string): Work[] {
   return data.works.filter((w) => w.deletedAt === null && w.personIds.includes(personId));
 }
 
-export function personNames(data: DataSet, ids: string[]): string[] {
-  return ids.map((id) => data.people.find((p) => p.id === id)?.name).filter((n): n is string => !!n);
+export function personNames(data: Pick<DataSet, "people">, ids: string[]): string[] {
+  return ids.map((id) => data.people.find((p) => p.id === id && !p.deletedAt)?.name).filter((n): n is string => !!n);
 }

@@ -1,10 +1,11 @@
+import { showsCompletionRow } from "./viewLogic";
 import { useState } from "react";
 import { ScrollChips } from "./ScrollChips";
 import { subLabel } from "./courLogic";
 import { CoverImg } from "./CoverImg";
 import { MEDIUM_LABEL, mediumTag, workStatusWord } from "./constants";
 import { formatLogDate } from "./dateUtils";
-import { worksOfFranchise, worksOfPerson } from "./linkLogic";
+import { worksOfFranchise, worksOfPerson, recordsOfPerson } from "./linkLogic";
 import { ownedGapSummary, positionLabel, progressKindOf } from "./progressLogic";
 import { MoreMenu, Screen } from "./Screen";
 import { PersonImg } from "./PersonImg";
@@ -115,10 +116,12 @@ export function FranchiseView({ data, franchise, onBack, onOpen, onRename, onDel
 }
 
 /** 人物：登録した作品・公演を横断して見る */
-export function PersonView({ data, person, onBack, onOpen, onRename, onSetImage, onDelete }: { data: DataSet; person: Person; onBack: () => void; onOpen: (w: Work) => void; onRename: (name: string) => void; /** 画像のURLを設定（空で外す） */ onSetImage: (url: string | null) => void; onDelete: () => void }) {
+export function PersonView({ data, person, onRecord, onBack, onOpen, onRename, onSetImage, onDelete }: { data: DataSet; person: Person; onRecord: (log: Log) => void; onBack: () => void; onOpen: (w: Work) => void; onRename: (name: string) => void; /** 画像のURLを設定（空で外す） */ onSetImage: (url: string | null) => void; onDelete: () => void }) {
   const [menu, setMenu] = useState(false);
   const [sortPref, setSortPref] = useSortPref("relation");
   const [filter, setFilter] = useState<Filter>("all");
+  const [showAll, setShowAll] = useState(false);
+  const records = recordsOfPerson(data, person.id);
   const works = worksOfPerson(data, person.id);
   const shown = applyFilter(works, filter);
   const byMedium = MEDIA.map((m) => ({ label: MEDIUM_LABEL[m], n: works.filter((w) => w.medium === m).length })).filter((x) => x.n > 0);
@@ -136,15 +139,37 @@ export function PersonView({ data, person, onBack, onOpen, onRename, onSetImage,
         <PersonImg person={person} size={72} />
         <div>
           <h2 className="hero-title">{person.name}</h2>
-          <p className="muted small">作品・公演 {works.length}件</p>
+          <p className="muted small">作品・公演 {works.length}件　記録 {records.length}件</p>
         </div>
       </section>
+      {records.length > 0 && (
+        <section className="card list-card">
+          <div className="list-head">
+            <h2>{showAll ? "すべての記録" : "最近の記録"}</h2>
+            {records.length > 3 && <button className="person-more" type="button" onClick={() => setShowAll(!showAll)}>
+              {showAll ? "3件に戻す" : "すべて見る"}
+            </button>}
+          </div>
+          <ul className="list">
+            {(showAll ? records : records.slice(0,3)).map(({work,log,direct}) =>
+              <li key={log.id}><button className="list-row" type="button" onClick={() => onRecord(log)}>
+                <CoverImg work={work} className="cover-thumb" />
+                <span className="list-main">
+                  <span className="list-name">{work.title}</span>
+                  {log.entryTitle && <span className="list-sub wrap">{log.entryTitle}</span>}
+                  <span className="list-sub">{formatLogDate(log.date,log.datePrecision)}　{direct ? "この回の人物" : "作品から"}</span>
+                </span>
+              </button></li>
+            )}
+          </ul>
+        </section>
+      )}
       {works.length > 0 && (
         <section className="card">
           <dl className="summary-sub person-summary">
             <div>
               <dt>完了</dt>
-              <dd>{works.filter((w) => w.status === "done").length}</dd>
+              <dd>{works.filter(showsCompletionRow).length}</dd>
             </div>
             {byMedium.slice(0, 3).map((x) => (
               <div key={x.label}>
@@ -162,7 +187,11 @@ export function PersonView({ data, person, onBack, onOpen, onRename, onSetImage,
           <span className="muted small">{shown.length}件</span>
           {shown.length > 1 && <SortControl scope="relation" value={sortPref} onChange={setSortPref} />}
         </div>
-        {shown.length === 0 ? <p className="muted pad">まだありません。</p> : <WorkRows data={data} works={shown} onOpen={onOpen} sort={sortPref} />}
+        {shown.length === 0 && <p className="muted pad">まだありません。</p>}
+        {MEDIA.map(m => {
+          const group = shown.filter(w => w.medium === m);
+          return group.length > 0 && <section key={m}><h3 className="muted small pad">{MEDIUM_LABEL[m]}</h3><WorkRows data={data} works={group} onOpen={onOpen} sort={sortPref} /></section>;
+        })}
       </section>
     </Screen>
   );

@@ -11,6 +11,7 @@ import type { Log, Work } from "./types";
 
 interface Props {
   work: Work;
+  guests: string[];
   log: Log;
   logs: Log[];
   today: string;
@@ -21,7 +22,7 @@ interface Props {
   onOpenLog: (log: Log) => void;
 }
 
-export function LogDetail({ work, log, logs, today, onBack, onEdit, onAddLog, onOpenWork, onOpenLog }: Props) {
+export function LogDetail({ work, guests, log, logs, today, onBack, onEdit, onAddLog, onOpenWork, onOpenLog }: Props) {
   const kind = progressKindOf(work);
   const position = log.position !== null ? `第${log.position}${UNIT_LABEL[kind] || "回"}` : "";
   const reader = readerPosition(logs, work.id, log.id);
@@ -69,6 +70,8 @@ export function LogDetail({ work, log, logs, today, onBack, onEdit, onAddLog, on
         {log.rating && <div className="log-reader-rating"><Stars value={log.rating} /></div>}
         <div className="log-reader-note">
           <span className="field-label">感想・メモ</span>
+          {guests.length > 0 && <p className="muted small">この回の人物　{guests.join("、")}</p>}
+          {log.entryTitle && <h2 className="card-title">{log.entryTitle}</h2>}
           {log.note ? <p>{log.note}</p> : <p className="muted">感想・メモはありません。</p>}
         </div>
         {(log.photoIds?.length ?? 0) > 0 && <div className="log-reader-note"><span className="field-label">写真</span><LogPhotos ids={log.photoIds ?? []} /></div>}

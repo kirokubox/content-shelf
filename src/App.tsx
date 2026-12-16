@@ -1,3 +1,7 @@
+import { PeopleView } from "./PeopleView";
+import { resolvePeople, personNames, unlinkPerson } from "./linkLogic";
+import type { Person } from "./types";
+import { afterView } from "./viewLogic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { applyAnilist, fetchAnilistByIds } from "./anilist";
 import type { AnilistMedia } from "./anilist";
@@ -35,6 +39,7 @@ import { newLog } from "./workFactory";
 
 type Overlay =
   | { kind: "search" }
+  | { kind: "people" }
   | { kind: "settings" }
   | { kind: "cour" }
   | { kind: "detail"; workId: string }
@@ -73,6 +78,7 @@ export default function App() {
       // 表示の設定なので、保存できなくても登録は続けられる
     }
   };
+  const [removePerson, setRemovePerson] = useState<Person | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Work | null>(null);
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [toast, showToast] = useToast();
@@ -119,9 +125,12 @@ export default function App() {
   /** 変更を画面と保存先の両方へ。保存できたら true（できなければ知らせて false） */
   const commit = useCallback(
     async (changes: Partial<DataSet>): Promise<boolean> => {
-      setData((cur) => applyChanges(cur, changes));
+      // 人物を作成・削除するときは関連する記録と一緒に保存が確定してから表示する。
+      const defer = !!changes.people?.length || changes.logs?.some(l => l.kind === "view") === true;
+      if (!defer) setData(cur => applyChanges(cur, changes));
       try {
         await putRecords(changes);
+        if (defer) setData(cur => applyChanges(cur, changes));
         return true;
       } catch (e) {
         showToast(`保存できませんでした：${e instanceof Error ? e.message : ""}`, 5000);
@@ -213,7 +222,7 @@ export default function App() {
     });
   };
 
-  const saveLog = async (work: Work, log: Log, isNew: boolean, finish = false, photos: StoredPhoto[] = [], removedIds: string[] = []): Promise<boolean> => {
+  const saveLog = async (work: Work, log: Log, isNew: boolean, finish = false, photos: StoredPhoto[] = [], removedIds: string[] = [], created: Person[] = []): Promise<boolean> => {
     try {
       await putPhotos(photos);
     } catch {
@@ -225,18 +234,14 @@ export default function App() {
       // 週刊誌の長押し：選んだ日で次の号を読んだことにする
       const r = stepForward(work, log.date, today);
       if ("error" in r) { showToast(r.error); return false; }
-      saved = await commit({ works: [r.work], logs: [{ ...log, issueDate: r.log.issueDate }] });
+      saved = await commit({ people: created, works: [r.work], logs: [{ ...log, issueDate: r.log.issueDate }] });
     } else if (log.kind === "progress" && log.position !== null && (kind === "episode" || kind === "volume") && log.position > (work.progress ?? 0)) {
       const now = nowIso();
       const updated = withAutoStatus({ ...work, progress: log.position, status: work.status === "wish" || work.status === "paused" ? "active" : work.status, touchedAt: now, updatedAt: now }, now);
-      saved = await commit({ works: [updated], logs: [log] });
-    } else if (finish && isNew && work.status !== "done") {
-      // 読書中の小説の「読み終えた」：記録を保存したら読了にする
-      const now = nowIso();
-      saved = await commit({ works: [{ ...work, status: "done", completedAt: work.completedAt ?? now, touchedAt: now, updatedAt: now }], logs: [log] });
+      saved = await commit({ people: created, works: [updated], logs: [log] });
     } else {
       const now = nowIso();
-      saved = await commit({ works: [{ ...work, touchedAt: now }], logs: [log] });
+      saved = await commit({ people: created, works: [{ ...afterView(work, data.logs, log, isNew, finish), touchedAt: now, updatedAt: now }], logs: [log] });
     }
     if (!saved) return false;
     for (const id of removedIds) await deletePhoto(id).catch(() => undefined);
@@ -247,7 +252,7 @@ export default function App() {
 
   const setStatus = (work: Work, status: WorkStatus) => {
     const now = nowIso();
-    commit({ works: [{ ...work, status, completedAt: status === "done" ? work.completedAt ?? now : null, touchedAt: now, updatedAt: now }] });
+    commit({ works: [{ ...work, status, completedAt: status === "done" ? work.completedAt ?? now : null, completedPrecision: status === "done" ? work.completedPrecision : undefined, touchedAt: now, updatedAt: now }] });
     showToast(`「${workStatusWord(work, status)}」にしました`);
   };
 
@@ -313,7 +318,7 @@ export default function App() {
         ) : tab === "purchase" ? (
           <PurchaseView data={data} today={today} enabledMedia={enabledMedia} handlers={{ onOpen: handlers.onOpen, onEditVolumes: (w) => push({ kind: "editor", workId: w.id, medium: w.medium, focusLatest: true }), onPickVolumes: pickVolumes, onSetStage: setStage }} />
         ) : tab === "records" ? (
-          <RecordsView data={data} onOpen={openRecord} enabledMedia={enabledMedia} />
+          <RecordsView onPeople={() => push({kind:"people"})} data={data} onOpen={openRecord} enabledMedia={enabledMedia} />
         ) : (
           <SummaryView data={data} today={today} enabledMedia={enabledMedia} onOpen={handlers.onOpen} />
         )}
@@ -333,6 +338,15 @@ export default function App() {
 
       {stack.map((o, i) => {
         const key = `${o.kind}-${i}`;
+        if (o.kind === "people") return <PeopleView key={key} data={data} onBack={pop}
+          onOpen={p => push({ kind: "person", id: p.id })}
+          onRegister={async name => {
+            const result = resolvePeople(data.people, [name], nowIso());
+            if (result.created.length && !await commit({ people: result.created })) return false;
+            push({ kind: "person", id: result.ids[0] });
+            return true;
+          }}
+        />;
         if (o.kind === "search")
           return (
             <SearchView
@@ -381,17 +395,12 @@ export default function App() {
               key={key}
               data={data}
               person={p}
+              onRecord={log => push({ kind: "log", workId: log.workId, logId: log.id })}
               onBack={pop}
               onOpen={handlers.onOpen}
               onRename={(name) => commit({ people: [{ ...p, name, updatedAt: nowIso() }] })}
               onSetImage={(imageUrl) => { void commit({ people: [{ ...p, imageUrl, updatedAt: nowIso() }] }).then((ok) => { if (ok) showToast(imageUrl ? "画像を入れました" : "画像を外しました"); }); }}
-              onDelete={() => {
-                const now = nowIso();
-                const works = data.works.filter((w) => w.personIds.includes(p.id)).map((w) => ({ ...w, personIds: w.personIds.filter((x) => x !== p.id), updatedAt: now }));
-                commit({ people: [{ ...p, deletedAt: now, updatedAt: now }], works });
-                pop();
-                showToast("人物を消しました（作品は残っています）");
-              }}
+              onDelete={() => setRemovePerson(p)}
             />
           );
         }
@@ -468,8 +477,8 @@ export default function App() {
               media={visibleMedia(enabledMedia)}
               onCancel={pop}
               onDelete={w ? () => setConfirmDelete(w) : undefined}
-              onSave={(work, firstLogs, created) => {
-                commit({ works: [work], logs: firstLogs, franchises: created.franchises, people: created.people });
+              onSave={async (work, firstLogs, created) => {
+                if (!await commit({ works: [work], logs: firstLogs, franchises: created.franchises, people: created.people })) return;
                 pop();
                 showToast(w ? "保存しました" : `${work.title}を登録しました`);
               }}
@@ -485,6 +494,7 @@ export default function App() {
               key={key}
               work={w}
               log={log}
+              guests={personNames(data, log.personIds ?? [])}
               logs={data.logs}
               today={today}
               onBack={pop}
@@ -543,20 +553,24 @@ export default function App() {
 
       {sheet && sheetWork && (
         <LogSheet
+          people={data.people}
           work={sheetWork}
           logs={data.logs}
           log={sheet.log}
           today={today}
           newKind={sheet.newKind}
           onClose={() => setSheet(null)}
-          onSave={(log, photos, removedIds) => saveLog(sheetWork, log, sheet.log === null, sheet.finish === true, photos, removedIds)}
+          onSave={(log, photos, removedIds, created) => saveLog(sheetWork, log, sheet.log === null, sheet.finish === true, photos, removedIds, created)}
           onDelete={(log) => {
             void (async () => {
               const photos = (await Promise.all((log.photoIds ?? []).map((id) => getPhoto(id)))).filter((p): p is StoredPhoto => !!p);
-              if (!await commit({ logs: [{ ...log, deletedAt: nowIso() }] })) return;
+              const removed = { ...log, deletedAt: nowIso() };
+              const updated = afterView(sheetWork, data.logs, removed, false);
+              if (!await commit({ works: [{ ...updated, updatedAt: nowIso() }], logs: [removed] })) return;
               for (const id of log.photoIds ?? []) await deletePhoto(id).catch(() => undefined);
               setSheet(null);
-              showToast("記録を削除しました", 5000, { label: "取り消す", onClick: () => { void (async () => { await putPhotos(photos); await commit({ logs: [log] }); })(); } });
+              if (top?.kind === "log" && top.logId === log.id) pop();
+              showToast("記録を削除しました", 5000, { label: "取り消す", onClick: () => { void (async () => { await putPhotos(photos); await commit({ works: [{ ...sheetWork, updatedAt: nowIso() }], logs: [log] }); })(); } });
             })();
           }}
         />
@@ -570,6 +584,17 @@ export default function App() {
           onConfirm={(nums, shape) => confirmVolumes(workById(volSheet.workId)!, volSheet.mode, nums, shape)}
         />
       )}
+      {removePerson && <ConfirmSheet
+        title="人物を削除"
+        message={`「${removePerson.name}」を人物一覧と関連付けから外します。作品・記録・写真は残ります。`}
+        confirmLabel="削除する" danger onClose={() => setRemovePerson(null)}
+        onConfirm={async () => {
+          if (!await commit(unlinkPerson(data, removePerson.id, nowIso()))) return;
+          setRemovePerson(null);
+          pop();
+          showToast("人物を削除しました");
+        }}
+      />}
       {confirmDelete && (
         <ConfirmSheet
           title="作品を削除"

@@ -1,5 +1,6 @@
 // 集計：作品数と回数・話数を混同しない（仕様181 §4.5）
 import { LOG_VIA_LABEL, PROGRESS_KIND } from "./constants.js";
+import { showsCompletionRow } from "./viewLogic.js";
 import { exportRange } from "./exportRange.js";
 import type { DataSet, Log, Medium } from "./types.js";
 import { MEDIA } from "./types.js";
@@ -73,7 +74,11 @@ export function monthlyCounts(data: DataSet, year: string): number[] {
 /** 記録へ移った作品の数（期間内） */
 export function completedWorks(data: DataSet, period: Period, today: string): number {
   const { from, to } = periodRange(period, today);
-  return data.works.filter((w) => w.deletedAt === null && w.status === "done" && w.completedAt !== null && w.completedAt.slice(0, 10) >= from && w.completedAt.slice(0, 10) <= to).length;
+  return data.works.filter((w) => w.deletedAt === null && showsCompletionRow(w) && w.completedAt !== null &&
+    (period === "all" || w.completedPrecision !== "unknown") &&
+    (period !== "month" && period !== "week" || w.completedPrecision !== "year") &&
+    (period !== "week" || w.completedPrecision !== "month") &&
+    w.completedAt.slice(0, 10) >= from && w.completedAt.slice(0, 10) <= to).length;
 }
 
 // ---------- 月のまとめ（v0.15.0） ----------
@@ -225,7 +230,7 @@ export function monthSummary(data: DataSet, month: string): MonthSummary {
     const list = works.filter((w) => w.medium === m);
     return { medium: m, works: list.length, count: list.reduce((sum, w) => sum + w.count, 0) };
   }).filter((row) => row.works > 0);
-  const completed = data.works.filter((w) => w.deletedAt === null && w.status === "done" && w.completedAt !== null && w.completedAt.slice(0, 7) === month).length;
+  const completed = completedWorks(data, "month", month + "-01");
   return { month, works, byMedium, totalLogs, completed, extras: periodExtras(inPeriod) };
 }
 
@@ -272,7 +277,7 @@ export function yearSummary(data: DataSet, year: string): YearSummary {
     const list = works.filter((w) => w.medium === medium);
     return { medium, works: list.length, count: list.reduce((sum, w) => sum + w.count, 0) };
   }).filter((row) => row.works > 0);
-  const completed = data.works.filter((w) => w.deletedAt === null && w.status === "done" && w.completedAt?.slice(0, 4) === year).length;
+  const completed = completedWorks(data, "year", year + "-01-01");
   const max = Math.max(...months);
   const index = months.indexOf(max);
   const busiestMonth = max > 0 ? { month: `${year}-${String(index + 1).padStart(2, "0")}`, count: max } : null;

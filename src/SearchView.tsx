@@ -1,3 +1,4 @@
+import { personNames } from "./linkLogic";
 import { useEffect, useMemo, useState } from "react";
 import { subLabel } from "./courLogic";
 import { mediumTag, workStatusWord } from "./constants";
@@ -24,7 +25,7 @@ export function SearchView({ data, onBack, onOpen, onOpenPerson, onOpenFranchise
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<"mine" | "ANIME" | "MANGA">("mine");
   const [recent, setRecent] = useState(loadRecentSearches);
-  // 人物一覧（入力が空のとき。作品の多い順。最初は20人まで）
+  // 人物一覧（入力が空のとき。関連の多い順。最初は20人まで）
   const [allPeople, setAllPeople] = useState(false);
   const personList = useMemo(() => peopleWithCounts(data), [data]);
   const hits = searchMine(data, query);
@@ -72,16 +73,16 @@ export function SearchView({ data, onBack, onOpen, onOpenPerson, onOpenFranchise
         <section className="card list-card">
           <div className="list-head">
             <h2>人物</h2>
-            <span className="muted small">{personList.length}人（作品の多い順）</span>
+            <span className="muted small">{personList.length}人（関連の多い順）</span>
           </div>
           <ul className="list">
-            {(allPeople ? personList : personList.slice(0, 20)).map(({ person, works }) => (
+            {(allPeople ? personList : personList.slice(0, 20)).map(({ person, works, records }) => (
               <li key={person.id}>
                 <button type="button" className="list-row" onClick={() => onOpenPerson(person)}>
                   <PersonImg person={person} size={40} />
                   <span className="list-main">
                     <span className="list-name">{person.name}</span>
-                    <span className="list-sub">作品・公演 {works}件</span>
+                    <span className="list-sub">作品・公演 {works}件{records > 0 && `　個別の記録 ${records}件`}</span>
                   </span>
                 </button>
               </li>
@@ -149,7 +150,7 @@ export function SearchView({ data, onBack, onOpen, onOpenPerson, onOpenFranchise
                       </span>
                       {h.logs.slice(0, 2).map((l) => (
                         <span key={l.id} className="list-sub wrap note-excerpt">
-                          {l.note || l.place}
+                          {[l.entryTitle, personNames(data,l.personIds ?? []).join("、"), l.note || l.place].filter(Boolean).join("　")}
                         </span>
                       ))}
                     </span>

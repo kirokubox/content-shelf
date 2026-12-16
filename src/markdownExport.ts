@@ -17,13 +17,13 @@ function stars(n: number | null): string {
   return n ? `★${n}` : "";
 }
 
-function logLine(work: Work, l: Log): string {
+function logLine(work: Work, l: Log, data: DataSet): string {
   const kind = progressKindOf(work);
   const what = l.position ? (kind === "episode" ? `第${l.position}話` : `${l.position}巻`) : l.issueDate ? `${l.issueDate}発売の号` : "";
   const date = l.datePrecision === "unknown" ? "日付不明" : l.datePrecision === "year" ? l.date.slice(0, 4) : l.datePrecision === "month" ? l.date.slice(0, 7) : l.date;
   const via = l.via ? LOG_VIA_LABEL[l.via] : "";
   // 視聴手段と場所が同じ言葉（配信など）のときは1回だけ
-  const parts = [date, what, via, l.place && l.place !== via ? l.place : "", stars(l.rating)].filter(Boolean).join("　");
+  const parts = [date, what, l.entryTitle, personNames(data, l.personIds ?? []).join("、"), via, l.place && l.place !== via ? l.place : "", stars(l.rating)].filter(Boolean).join("　");
   const note = l.note ? `\n    - ${l.note.replace(/\n+/g, "\n      ")}` : "";
   return `  - ${parts}${note}`;
 }
@@ -38,7 +38,7 @@ export function buildMarkdown(data: DataSet, exportedAt: string, range?: { from:
   }
   const lines: string[] = ["# コンテンツ棚の記録", "", `- 書き出し：${exportedAt}`];
   if (range) lines.push(`- 期間：${range.label ? `${range.label}　` : ""}${range.from}〜${range.to}（期間内に記録がある作品だけ。年だけ・年月だけの記録は、その年・月がまるごと期間に入るときだけ）`);
-  lines.push("- 「状態」（視聴中・視聴済など）は書き出した時点のもの。「作品：」は作品そのものの状態（放送中・完結など）、クールは「2025年夏」「再放送 2026年秋」の形、「購入：」は持ってる・買う予定など（形は 紙／電子・（入れた名前） など）、「読む手段：」は 連載・借り読み など、発売日・公開日・開催日・放送開始日は楽しみの日（月だけ・年だけもある）。記録の「日付不明」は、前に見終わっていた作品を2周目から登録したときの記録。話数・巻は記録したものだけで、空欄は分からないことを表す", "");
+  lines.push("- 「状態」（視聴中・視聴済など）は書き出した時点のもの。「作品：」は作品そのものの状態（放送中・完結など）、クールは「2025年夏」「再放送 2026年秋」の形、「購入：」は持ってる・買う予定など（形は 紙／電子・（入れた名前） など）、「読む手段：」は 連載・借り読み など、発売日・公開日・開催日・放送開始日は楽しみの日（月だけ・年だけもある）。記録の「日付不明」は、楽しんだ日が分からない記録。話数・巻は記録したものだけで、空欄は分からないことを表す", "");
   for (const m of MEDIA) {
     const works = data.works
       .filter((w) => w.deletedAt === null && w.medium === m)
@@ -73,10 +73,10 @@ export function buildMarkdown(data: DataSet, exportedAt: string, range?: { from:
       if (reserved.length) lines.push(`  - 予約中の巻：${volumesText(reserved)}`);
       if (w.owned?.volumeDates.length) lines.push(`  - 巻ごとの発売日：${w.owned.volumeDates.map((v) => `${v.volume}巻 ${fuzzyKey(v.date)}`).join("、")}`);
       if (people.length) lines.push(`  - 人物：${people.join("、")}`);
-      if (w.setlist) lines.push(`  - セットリスト：${w.setlist.replace(/\n+/g, " / ")}`);
+      if (w.setlist) lines.push(`  - ${w.medium === "music" ? "収録曲" : "セットリスト"}：${w.setlist.replace(/\n+/g, " / ")}`);
       if (w.memo) lines.push(`  - メモ：${w.memo.replace(/\n+/g, " ")}`);
       const logs = (logsByWork.get(w.id) ?? []).sort((a, b) => a.date.localeCompare(b.date));
-      for (const l of logs) lines.push(logLine(w, l));
+      for (const l of logs) lines.push(logLine(w, l, data));
     }
     lines.push("");
   }

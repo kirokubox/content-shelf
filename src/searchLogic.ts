@@ -3,17 +3,17 @@ import { courSearchText } from "./courLogic.js";
 import type { DataSet, Franchise, Log, Person, Work } from "./types.js";
 
 /** 記録日の年候補。日付不明の内部値 1900 は画面に出さない。 */
-export function recordYears(items: readonly { date: string; log: Pick<Log, "datePrecision"> | null }[]): string[] {
-  const known = items.filter((item) => item.log?.datePrecision !== "unknown").map((item) => item.date.slice(0, 4));
+export function recordYears(items: readonly { date: string; log: Pick<Log, "datePrecision"> | null; work?: Pick<Work, "completedPrecision"> }[]): string[] {
+  const known = items.filter((item) => (item.log ? item.log.datePrecision : item.work?.completedPrecision) !== "unknown").map((item) => item.date.slice(0, 4));
   const years = [...new Set(known)].sort().reverse();
-  if (items.some((item) => item.log?.datePrecision === "unknown")) years.push("unknown");
+  if (items.some((item) => (item.log ? item.log.datePrecision : item.work?.completedPrecision) === "unknown")) years.push("unknown");
   return years;
 }
 
-export function matchesRecordYear(item: { date: string; log: Pick<Log, "datePrecision"> | null }, year: string | null): boolean {
+export function matchesRecordYear(item: { date: string; log: Pick<Log, "datePrecision"> | null; work?: Pick<Work, "completedPrecision"> }, year: string | null): boolean {
   if (year === null) return true;
-  if (year === "unknown") return item.log?.datePrecision === "unknown";
-  return item.log?.datePrecision !== "unknown" && item.date.startsWith(year);
+  if (year === "unknown") return (item.log ? item.log.datePrecision : item.work?.completedPrecision) === "unknown";
+  return (item.log ? item.log.datePrecision : item.work?.completedPrecision) !== "unknown" && item.date.startsWith(year);
 }
 
 /** ひらがな・カタカナ・全角半角・大文字小文字の違いを無視して比べる */
@@ -62,13 +62,13 @@ export function searchMine(data: DataSet, query: string): SearchHit[] {
   const q = normalize(query);
   if (!q) return [];
   const works = data.works.filter((w) => w.deletedAt === null);
+  const peopleName = new Map(data.people.filter(p => !p.deletedAt).map(p => [p.id,p.name]));
   const logsByWork = new Map<string, Log[]>();
   for (const l of data.logs) {
     if (l.deletedAt !== null) continue;
-    if (normalize(`${l.note} ${l.place} ${l.via ? LOG_VIA_LABEL[l.via] : ""}`).includes(q)) logsByWork.set(l.workId, [...(logsByWork.get(l.workId) ?? []), l]);
+    if (normalize(`${l.personIds?.map(id => peopleName.get(id)).join(" ") ?? ""} ${l.entryTitle ?? ""} ${l.note} ${l.place} ${l.via ? LOG_VIA_LABEL[l.via] : ""}`).includes(q)) logsByWork.set(l.workId, [...(logsByWork.get(l.workId) ?? []), l]);
   }
   const hits: SearchHit[] = [];
-  const peopleName = new Map(data.people.filter((p) => p.deletedAt === null).map((p) => [p.id, p.name]));
   for (const w of works) {
     const names = w.personIds.map((id) => peopleName.get(id) ?? "").join(" ");
     const self = normalize(`${w.title} ${w.kana} ${courSearchText(w)} ${w.memo} ${w.edition} ${w.setlist} ${names} ${accessText(w.access, w.accessStore)}`).includes(q);

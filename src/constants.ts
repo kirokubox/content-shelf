@@ -2,7 +2,7 @@ import type { Access, DigitalStore, EventKind, LogVia, Medium, ProgressKind, Pur
 import { MANGA_LOG_VIAS, WATCH_LOG_VIAS } from "./types.js";
 
 /** 設定の「このアプリについて」に出す版。package.json の version とそろえる */
-export const APP_VERSION = "1.7.2";
+export const APP_VERSION = "1.8.0";
 
 export const DB_NAME = "content-shelf";
 export const DB_VERSION = 4;
@@ -23,6 +23,8 @@ export const MEDIUM_LABEL: Record<Medium, string> = {
   game: "ゲーム",
   live: "イベント",
   video: "映像作品",
+  channel: "動画・配信",
+  music: "音楽",
   other: "その他",
 };
 
@@ -36,6 +38,8 @@ export const PROGRESS_KIND: Record<Medium, ProgressKind> = {
   game: "none",
   live: "none",
   video: "none",
+  channel: "none",
+  music: "none",
   other: "none",
 };
 
@@ -58,7 +62,8 @@ export function doneWord(medium: Medium): string {
   if (medium === "movie") return "見た";
   if (medium === "novel") return "読んだ";
   if (medium === "live") return "行った";
-  if (medium === "video") return "見た";
+  if (medium === "video" || medium === "channel") return "見た";
+  if (medium === "music") return "聴いた";
   if (medium === "game") return "遊んだ";
   return "見た・読んだ";
 }
@@ -121,6 +126,8 @@ export function hasOngoingStatus(medium: Medium): boolean {
 
 /** 人物の欄の名前（映画・ドラマ＝出演、マンガ・小説＝作者） */
 export function peopleLabel(medium: Medium): string {
+  if (medium === "channel") return "メンバー";
+  if (medium === "music") return "アーティスト";
   if (medium === "live") return "出演者";
   if (medium === "manga" || medium === "novel") return "作者";
   if (medium === "movie" || medium === "drama" || medium === "video") return "出演";

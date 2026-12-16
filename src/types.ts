@@ -1,6 +1,6 @@
 // コンテンツ棚のデータの形。仕様の正本：05_開発・Webアプリ/18_コンテンツ棚/181_コンテンツ棚_初期仕様.md
 
-export const MEDIA = ["anime", "drama", "magazine", "manga", "novel", "movie", "game", "live", "video", "other"] as const;
+export const MEDIA = ["anime", "drama", "magazine", "manga", "novel", "movie", "game", "live", "video", "channel", "music", "other"] as const;
 export type Medium = (typeof MEDIA)[number];
 
 /** 続きの数え方。メディアから決まる */
@@ -169,6 +169,8 @@ export interface Work extends Base {
   legacyNote: string;
   /** 記録へ移った日時 */
   completedAt: string | null;
+  /** 鑑賞記録から決まった完了日の精度。従来の完了日時には付かない */
+  completedPrecision?: DatePrecision;
   /** 最後に操作した日時（続きの並び順） */
   touchedAt: string;
   /** 出演・アーティストなど、この作品・公演に関わる人物（段階3） */
@@ -219,6 +221,9 @@ export type LogKind = "progress" | "view";
 
 /** 楽しんだ記録。再視聴・再読は上書きせず追加する */
 export interface Log extends Base {
+  entryTitle?: string;
+  /** この回にだけ関連する人物 */
+  personIds?: string[];
   workId: string;
   /** この記録に付けた写真。古い記録は項目が無い */
   photoIds?: string[];

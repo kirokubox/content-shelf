@@ -27,7 +27,7 @@ export function emptyWork(medium: Medium, now: string = nowIso()): Work {
     rounds: 1,
     franchiseId: null,
     // 映画・小説などの単発ものは「見た・読んだ」を既定にする（続きを数えないため）
-    status: medium === "movie" || medium === "novel" || medium === "game" || medium === "live" || medium === "video" || medium === "other" ? "done" : "active",
+    status: medium === "movie" || medium === "novel" || medium === "game" || medium === "live" || medium === "video" || medium === "channel" || medium === "music" || medium === "other" ? "done" : "active",
     workState: null,
     total: null,
     latestKnown: null,

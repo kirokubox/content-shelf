@@ -99,14 +99,15 @@ function useMediumFilter(summary: Pick<MonthSummary, "byMedium">, enabledMedia: 
 }
 
 /** extra＝種類ではない絞り込みの札（続きタブの「連載」。v1.7.0）。選んでいるあいだは、種類の札は選ばれていない見た目にする */
-export function MediumChips({ media, value, onChange, extra }: { media: Medium[]; value: Medium | null; onChange: (m: Medium | null) => void; extra?: { label: string; on: boolean; onToggle: () => void } }) {
-  if (media.length < 2 && !extra) return null;
+export function MediumChips({ media, value, onChange, extra, onPeople }: { onPeople?: () => void; media: Medium[]; value: Medium | null; onChange: (m: Medium | null) => void; extra?: { label: string; on: boolean; onToggle: () => void } }) {
+  if (media.length < 2 && !extra && !onPeople) return null;
   const extraOn = extra?.on === true;
   return (
     <ScrollChips>
       <button type="button" className={`chip${value === null && !extraOn ? " on" : ""}`} onClick={() => onChange(null)}>
         すべて
       </button>
+      {onPeople && <button type="button" className="chip people-link" onClick={onPeople}>人物 〉</button>}
       {media.map((m) => (
         <button key={m} type="button" className={`chip${value === m && !extraOn ? " on" : ""}`} onClick={() => onChange(m)}>
           {MEDIUM_LABEL[m]}

@@ -30,6 +30,8 @@ export const MEDIUM_ICON: Record<Work["medium"], IconName> = {
   game: "gamepad",
   live: "music",
   video: "play",
+  channel: "play",
+  music: "music",
   other: "bookmark",
 };
 

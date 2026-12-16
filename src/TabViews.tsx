@@ -1,3 +1,4 @@
+import { showsCompletionRow } from "./viewLogic";
 import { useMemo, useState } from "react";
 import { currentCourList, currentCourName, latestViaMap, subLabel, viaPlaceText } from "./courLogic";
 import { CoverImg } from "./CoverImg";
@@ -50,7 +51,7 @@ export function buildRecordItems(data: DataSet): RecordItem[] {
   const withView = new Set(items.map((i) => i.work.id));
   for (const w of works.values()) {
     // 映画・小説のように見た記録があるものは記録の方で出す。続きもの（アニメ・マンガ）は完了した日で1件
-    if (w.status === "done" && w.completedAt && !withView.has(w.id)) items.push({ key: `done-${w.id}`, date: isoToDateKey(w.completedAt), work: w, log: null });
+    if (showsCompletionRow(w) && w.completedAt && !withView.has(w.id)) items.push({ key: `done-${w.id}`, date: w.completedPrecision ? w.completedAt.slice(0, 10) : isoToDateKey(w.completedAt), work: w, log: null });
   }
   return items.sort((a, b) => b.date.localeCompare(a.date) || b.key.localeCompare(a.key));
 }
@@ -81,12 +82,12 @@ function RecordRow({ item, onOpen }: { item: RecordItem; onOpen: (item: RecordIt
           </span>
           <span className="list-sub">
             <span className="medium-tag">{mediumTag(work)}</span>
-            {log ? [viaPlaceText(log), log.position ? `${log.position}巻` : ""].filter(Boolean).join("　") || doneWord(work.medium) : workStatusWord(work, "done")}
+            {log ? [log.entryTitle, viaPlaceText(log), log.position ? `${log.position}巻` : ""].filter(Boolean).join("　") || doneWord(work.medium) : workStatusWord(work, "done")}
           </span>
           {log?.note && <span className="list-sub wrap note-excerpt">{log.note}</span>}
         </span>
         <span className="record-side">
-          <span className="list-sub">{formatLogDate(item.date, item.log?.datePrecision, undefined, true)}</span>
+          <span className="list-sub">{formatLogDate(item.date, item.log ? item.log.datePrecision : item.work.completedPrecision, undefined, true)}</span>
           {log?.rating ? <Stars value={log.rating} /> : null}
         </span>
       </button>
@@ -413,7 +414,7 @@ export function ContinueView({ data, handlers, onAdd, enabledMedia }: { data: Da
   );
 }
 
-export function RecordsView({ data, onOpen, enabledMedia }: { data: DataSet; onOpen: (item: RecordItem) => void; enabledMedia: Medium[] | null }) {
+export function RecordsView({ data, onOpen, enabledMedia, onPeople }: { onPeople: () => void; data: DataSet; onOpen: (item: RecordItem) => void; enabledMedia: Medium[] | null }) {
   const [mode, setMode] = useState<"list" | "grid">("list");
   const [medium, setMedium] = useState<Medium | null>(null);
   const [year, setYear] = useState<string | null>(null);
@@ -436,11 +437,14 @@ export function RecordsView({ data, onOpen, enabledMedia }: { data: DataSet; onO
   const years = recordYears(all);
   const yearLabel = year === "unknown" ? "日付不明" : year ? `${year}年` : "すべての年";
   const items = all.filter((i) => (selectedMedium === null || i.work.medium === selectedMedium) && matchesRecordYear(i, year) && matchRatingFilter(i.log?.rating ?? null, rating));
-  if (all.length === 0) return <Empty text="見た・読んだ記録はまだありません。映画・小説を登録するか、続きの作品を最後まで見ると、ここにたまります。" />;
+  if (all.length === 0) return <>
+    <button type="button" className="chip people-link" onClick={onPeople}>人物 〉</button>
+    <Empty text="記録はまだありません。作品に記録を追加すると、ここにたまります。" />
+  </>;
   return (
     <>
       <ScrollHideBar>
-        <MediumChips media={media} value={selectedMedium} onChange={setMedium} />
+        <MediumChips onPeople={onPeople} media={media} value={selectedMedium} onChange={setMedium} />
       </ScrollHideBar>
       <div className="records-tools">
         <p className="muted small count-line">{items.length}件</p>
@@ -506,7 +510,7 @@ export function RecordsView({ data, onOpen, enabledMedia }: { data: DataSet; onO
             <li key={r.key}>
               <button type="button" className="grid-tile" onClick={() => onOpen(r)}>
                 <CoverImg work={r.work} />
-                <span className="tile-date">{formatLogDate(r.date, r.log?.datePrecision, undefined, true)}</span>
+                <span className="tile-date">{formatLogDate(r.date, r.log ? r.log.datePrecision : r.work.completedPrecision, undefined, true)}</span>
               </button>
             </li>
           ))}

@@ -1,3 +1,4 @@
+import { useNavigation, restoredTab } from "./navigation";
 import { PeopleView } from "./PeopleView";
 import { resolvePeople, personNames, unlinkPerson } from "./linkLogic";
 import type { Person } from "./types";
@@ -55,7 +56,7 @@ export default function App() {
   const [data, setData] = useState<DataSet>(EMPTY_DATA);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
-  const [tab, setTab] = useState<TabId>("home");
+  const [tab, setTab] = useState<TabId>(() => restoredTab(["home", "continue", "purchase", "records", "summary"] as const, "home"));
   const [stack, setStack] = useState<Overlay[]>([]);
   const contentRef = useRef<HTMLElement>(null);
   const [sheet, setSheet] = useState<SheetState>(null);
@@ -204,7 +205,18 @@ export default function App() {
   };
 
   const push = (o: Overlay) => setStack((s) => [...s, o]);
+  const reselect = useNavigation(tab, tab === "home" ? null : () => setTab("home"));
   const pop = () => setStack((s) => s.slice(0, -1));
+  const [pendingTab, setPendingTab] = useState<TabId | null>(null);
+  const showList = (next: TabId) => {
+    setPendingTab(null);
+    setStack([]);
+    setSheet(null);
+    setVolSheet(null);
+    setRemovePerson(null);
+    setConfirmDelete(null);
+    setTab(next);
+  };
   const top = stack[stack.length - 1] ?? null;
   const workById = (id: string) => data.works.find((w) => w.id === id) ?? null;
 
@@ -299,8 +311,9 @@ export default function App() {
   const sheetWork = sheet ? workById(sheet.workId) : null;
   const title = TABS.find((t) => t.id === tab)!.label;
 
+  const keepTabs = !sheet && !volSheet && (top?.kind === "log" || top?.kind === "detail");
   return (
-    <div className="app">
+    <div className="app" data-keep-tabs={keepTabs || undefined} data-editing={!!sheet || !!volSheet || top?.kind === "editor" || undefined}>
       <header className="topbar">
         <h1 className="topbar-title">{tab === "home" ? "コンテンツ棚" : title}</h1>
         <button type="button" className="icon-btn" aria-label="検索" onClick={() => push({ kind: "search" })}>
@@ -329,10 +342,12 @@ export default function App() {
       <TabBar
         current={tab}
         onSelect={(id) => {
-          // 今いる下タブをもう一度押すと一番上へ戻る（重ねた画面が開いていれば、それを閉じるだけ）（v0.20.0）
-          if (id === tab && stack.length === 0) contentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-          setTab(id);
-          setStack([]);
+          if (pendingTab) return;
+          if (stack.length || sheet || volSheet || removePerson || confirmDelete) {
+            if (document.querySelector("[data-edited]")) setPendingTab(id);
+            else showList(id);
+          } else if (id === tab) reselect();
+          else setTab(id);
         }}
       />
 
@@ -451,6 +466,7 @@ export default function App() {
             <div key={key} className="sheet-backdrop" onClick={(e) => e.target === e.currentTarget && pop()}>
               <div className="sheet" role="dialog" aria-label="何を登録しますか">
                 <div className="sheet-head">
+                  <button type="button" hidden data-dismiss onClick={pop} />
                   <h2>何を登録しますか</h2>
                 </div>
                 <div className="medium-grid">
@@ -584,6 +600,8 @@ export default function App() {
           onConfirm={(nums, shape) => confirmVolumes(workById(volSheet.workId)!, volSheet.mode, nums, shape)}
         />
       )}
+      {pendingTab && <ConfirmSheet title="入力を破棄" message="保存していない入力を破棄して一覧に戻りますか？"
+        confirmLabel="破棄" danger onConfirm={() => showList(pendingTab)} onClose={() => setPendingTab(null)} />}
       {removePerson && <ConfirmSheet
         title="人物を削除"
         message={`「${removePerson.name}」を人物一覧と関連付けから外します。作品・記録・写真は残ります。`}

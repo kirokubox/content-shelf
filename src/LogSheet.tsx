@@ -115,7 +115,7 @@ export function LogSheet({ work, people, logs, log, today, newKind, onClose, onS
   const tryClose = () => typed.current && draft !== initialDraft.current ? setDiscardOpen(true) : onClose();
   return (
     <>
-    <BottomSheet title={title} onClose={tryClose} className="log-input-sheet">
+    <BottomSheet handlesDiscard title={title} onClose={tryClose} className="log-input-sheet">
       <div className="form compact" onInputCapture={(e) => { const target = e.target; if (target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && ["text", "number", "search"].includes(target.type))) typed.current = true; }}>
         <div className={showPosition || hasPlace(work.medium) ? "two-col" : undefined}>
           <DateField label="日付" value={dateText} precision={precision} today={today} allowDateUnknown={!isProgress || precision === "unknown"} onChange={(v, p: PrecisionChoice) => { setDateText(v); if (p !== "none") setPrecision(p); }} />

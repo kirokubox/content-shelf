@@ -1,3 +1,4 @@
+import { useListState } from "./navigation";
 // 購入画面（v0.17.0）：買う予定／予約済み／持ってる。マンガは巻を選んで「買った」「予約した」
 import { ScrollChips } from "./ScrollChips";
 import { useMemo, useState } from "react";
@@ -190,7 +191,7 @@ function PurchaseRow({ item, tab, today, handlers }: { item: PurchaseItem; tab: 
 
 export function PurchaseView({ data, today, handlers, enabledMedia }: { data: DataSet; today: string; handlers: PurchaseHandlers; enabledMedia: Medium[] | null }) {
   const [tab, setTab] = useState<PurchaseTab>("planned");
-  const [medium, setMedium] = useState<Medium | null>(null);
+  const [medium, setMedium] = useListState<Medium | null>("PurchaseView.PurchaseView.medium", null);
   // 並び順（v0.19.0）：タブごとに記憶。「発売日を過ぎても予約済み」の枠は崩さず、枠の中だけ並べ替える
   const sortScope: SortScope = tab === "planned" ? "purchase-planned" : tab === "reserved" ? "purchase-reserved" : "purchase-owned";
   const [storedSortPref, setSortPref] = useSortPref(sortScope);

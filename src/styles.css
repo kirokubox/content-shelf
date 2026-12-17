@@ -855,3 +855,13 @@ select.text-input { padding: 0 var(--kb-space-2); }
 .status-big-btn.on { border-color: var(--kb-accent); background: var(--kb-accent-soft); color: var(--kb-accent-strong); box-shadow: inset 0 0 0 1px var(--kb-accent); }
 .access-hint { margin: calc(-1 * var(--kb-space-1)) 0 0; }
 .store-field { margin-top: var(--kb-space-1); }
+
+/* 端末内の記録を閲覧・入力中に、引っ張り操作で再読み込みしない */
+html { overscroll-behavior-y: none; }
+
+/* 編集中は背後のタブへキーボードのフォーカスを移さない。 */
+.app[data-editing] > .tabbar { visibility: hidden; }
+/* 閲覧中の詳細だけタブを残す。入力時は保存帯を画面の下端へ。 */
+.app[data-keep-tabs] > .screen-overlay {
+  bottom: calc(var(--kb-tab-h) + 1px + env(safe-area-inset-bottom));
+}

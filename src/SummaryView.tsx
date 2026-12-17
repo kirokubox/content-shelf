@@ -1,3 +1,4 @@
+import { useListState } from "./navigation";
 // 集計タブ＝まとめ（v1.4.0）：月／年の2つ。今までの「月のまとめ」「年のまとめ」の中身を、別画面ではなくここに出す。
 // 今週はホームの1行へ、累計は年の画面のいちばん下の「これまで」へ移した。
 import { ScrollChips } from "./ScrollChips";
@@ -45,13 +46,16 @@ interface Props {
 }
 
 export function SummaryView({ data, today, enabledMedia, onOpen }: Props) {
-  const [mode, setMode] = useState<Mode>("month");
-  const [month, setMonth] = useState(today.slice(0, 7));
-  const [year, setYear] = useState(today.slice(0, 4));
+  const [mode, setMode] = useListState<Mode>("SummaryView.SummaryView.mode", "month");
+  const [month, setMonth] = useListState("SummaryView.SummaryView.month", today.slice(0, 7), today.slice(0, 7));
+  const [year, setYear] = useListState("SummaryView.SummaryView.year", today.slice(0, 4), today.slice(0, 4));
   // 月／年や、表示する月・年を切り替えたら、画面のいちばん上から見せる（年の棒から月へ移ったときに途中から始まらないように）
   const topRef = useRef<HTMLDivElement>(null);
+  const previousPeriod = useRef(mode === "month" ? month : year);
   const shown = mode === "month" ? month : year;
   useEffect(() => {
+    if (previousPeriod.current === shown) return;
+    previousPeriod.current = shown;
     topRef.current?.closest(".content")?.scrollTo({ top: 0 });
   }, [mode, shown]);
   const showYear = (y: string) => {

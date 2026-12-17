@@ -1,3 +1,4 @@
+import { useListState } from "./navigation";
 import { showsCompletionRow } from "./viewLogic";
 import { useMemo, useState } from "react";
 import { currentCourList, currentCourName, latestViaMap, subLabel, viaPlaceText } from "./courLogic";
@@ -270,13 +271,13 @@ const EMPTY_TEXT: Record<ContinueTab, string> = {
 };
 
 export function ContinueView({ data, handlers, onAdd, enabledMedia }: { data: DataSet; handlers: CardHandlers; onAdd: () => void; enabledMedia: Medium[] | null }) {
-  const [tab, setTab] = useState<ContinueTab>("current");
-  const [medium, setMedium] = useState<Medium | null>(null);
-  const [loanOnly, setLoanOnly] = useState(false);
-  const [serialOnly, setSerialOnly] = useState(false);
-  const [serialOpen, setSerialOpen] = useState(false);
-  const [caughtUpOpen, setCaughtUpOpen] = useState(false);
-  const [stoppedOpen, setStoppedOpen] = useState(false);
+  const [tab, setTab] = useListState<ContinueTab>("TabViews.ContinueView.tab", "current");
+  const [medium, setMedium] = useListState<Medium | null>("TabViews.ContinueView.medium", null);
+  const [loanOnly, setLoanOnly] = useListState("TabViews.ContinueView.loanOnly", false);
+  const [serialOnly, setSerialOnly] = useListState("TabViews.ContinueView.serialOnly", false);
+  const [serialOpen, setSerialOpen] = useListState("TabViews.ContinueView.serialOpen", false);
+  const [caughtUpOpen, setCaughtUpOpen] = useListState("TabViews.ContinueView.caughtUpOpen", false);
+  const [stoppedOpen, setStoppedOpen] = useListState("TabViews.ContinueView.stoppedOpen", false);
   const live = data.works.filter((w) => w.deletedAt === null);
   const viaMap = useMemo(() => latestViaMap(data.logs), [data.logs]);
   const inTab = live.filter((w) => continueGroup(w, { today: handlers.today, latestVia: viaMap.get(w.id) ?? null }) === tab);
@@ -415,11 +416,11 @@ export function ContinueView({ data, handlers, onAdd, enabledMedia }: { data: Da
 }
 
 export function RecordsView({ data, onOpen, enabledMedia, onPeople }: { onPeople: () => void; data: DataSet; onOpen: (item: RecordItem) => void; enabledMedia: Medium[] | null }) {
-  const [mode, setMode] = useState<"list" | "grid">("list");
-  const [medium, setMedium] = useState<Medium | null>(null);
-  const [year, setYear] = useState<string | null>(null);
+  const [mode, setMode] = useListState<"list" | "grid">("TabViews.RecordsView.mode", "list");
+  const [medium, setMedium] = useListState<Medium | null>("TabViews.RecordsView.medium", null);
+  const [year, setYear] = useListState<string | null>("TabViews.RecordsView.year", null);
   const [yearOpen, setYearOpen] = useState(false);
-  const [rating, setRating] = useState<RatingFilter>("all");
+  const [rating, setRating] = useListState<RatingFilter>("TabViews.RecordsView.rating", "all");
   const [ratingOpen, setRatingOpen] = useState(false);
   const [orderOpen, setOrderOpen] = useState(false);
   const built = useMemo(() => buildRecordItems(data), [data]);

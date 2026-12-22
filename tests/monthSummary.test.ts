@@ -26,12 +26,13 @@ test("月のまとめ：その月に記録がある作品を、最初に記録�
     [movie.id, 2, 5, "2026-11-05"],
     [novel.id, 1, 4, "2026-11-09"],
   ]);
-  assert.equal(s.totalLogs, 5);
-  assert.equal(s.completed, 1);
+  assert.deepEqual([s.views, s.progress], [3, 2]);
+  // v2.0.0：映画の再鑑賞も1回ずつ数える（映画2回＋小説1冊）
+  assert.equal(s.completed, 3);
   assert.deepEqual(s.byMedium, [
-    { medium: "anime", works: 1, count: 2 },
-    { medium: "novel", works: 1, count: 1 },
-    { medium: "movie", works: 1, count: 2 },
+    { medium: "anime", works: 1, progress: 2, views: 0 },
+    { medium: "novel", works: 1, progress: 0, views: 1 },
+    { medium: "movie", works: 1, progress: 0, views: 2 },
   ]);
   // 星が4以上の作品だけ、星の高い順
   assert.deepEqual(topRated(s.works, TOP_RATED_MIN.month).map((w) => w.workId), [movie.id, novel.id]);

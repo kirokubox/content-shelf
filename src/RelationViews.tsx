@@ -1,4 +1,4 @@
-import { showsCompletionRow } from "./viewLogic";
+import { finishes, groupLogs } from "./completionLogic";
 import { useState } from "react";
 import { ScrollChips } from "./ScrollChips";
 import { subLabel } from "./courLogic";
@@ -123,6 +123,7 @@ export function PersonView({ data, person, onRecord, onBack, onOpen, onRename, o
   const [showAll, setShowAll] = useState(false);
   const records = recordsOfPerson(data, person.id);
   const works = worksOfPerson(data, person.id);
+  const byWork = groupLogs(data.logs);
   const shown = applyFilter(works, filter);
   const byMedium = MEDIA.map((m) => ({ label: MEDIUM_LABEL[m], n: works.filter((w) => w.medium === m).length })).filter((x) => x.n > 0);
   return (
@@ -168,8 +169,8 @@ export function PersonView({ data, person, onRecord, onBack, onOpen, onRename, o
         <section className="card">
           <dl className="summary-sub person-summary">
             <div>
-              <dt>完了</dt>
-              <dd>{works.filter(showsCompletionRow).length}</dd>
+              <dt>最後まで</dt>
+              <dd>{works.filter((w) => finishes(w, byWork.get(w.id) ?? []).length > 0).length}</dd>
             </div>
             {byMedium.slice(0, 3).map((x) => (
               <div key={x.label}>

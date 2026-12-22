@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { movesProgress } from "../src/progressLogic.js";
-import { afterView } from "../src/viewLogic.js";
+import { workAfterSave } from "../src/recordLogic.js";
 import { emptyWork, newLog } from "../src/workFactory.js";
 
 const NOW = "2026-12-22T03:00:00.000Z";
@@ -11,7 +11,7 @@ test("連載マンガの「読了（記録を書く）」を保存すると、�
   for (const status of ["active", "paused"] as const) {
     const w = { ...emptyWork("manga", NOW), title: "架空の連載", status, access: "weekly" as const };
     const log = newLog({ workId: w.id, kind: "view", date: "2026-12-20" }, NOW);
-    const saved = afterView(w, [], log, true, true);
+    const saved = workAfterSave(w, [], log, true, true, NOW);
     assert.equal(saved.status, "done");
     assert.equal(saved.completedAt?.slice(0, 10), "2026-12-20");
     assert.equal(saved.completedPrecision, "day");
@@ -21,8 +21,8 @@ test("連載マンガの「読了（記録を書く）」を保存すると、�
 test("連載マンガに感想だけ足す・記録を直すときは、読書中のまま", () => {
   const w = { ...emptyWork("manga", NOW), title: "架空の連載", status: "active" as const, access: "weekly" as const };
   const log = newLog({ workId: w.id, kind: "view", date: "2026-12-20" }, NOW);
-  assert.equal(afterView(w, [], log, true, false).status, "active");
-  assert.equal(afterView(w, [log], { ...log, note: "直した" }, false, true).status, "active");
+  assert.equal(workAfterSave(w, [], log, true, false, NOW).status, "active");
+  assert.equal(workAfterSave(w, [log], { ...log, note: "直した" }, false, true, NOW).status, "active");
 });
 
 test("2周目の途中で1周目の最終話の記録を編集しても、進み具合は動かない", () => {

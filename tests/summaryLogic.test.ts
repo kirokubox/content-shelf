@@ -17,9 +17,9 @@ test("同じ映画を2回見たら、作品は1・回数は2", () => {
   ];
   const data = { franchises: [], people: [], works: [movie, anime], logs };
   const month = summarize(data, "month", "2026-10-31");
-  assert.deepEqual(month.find((r) => r.medium === "movie"), { medium: "movie", works: 1, count: 2 });
-  assert.deepEqual(month.find((r) => r.medium === "anime"), { medium: "anime", works: 1, count: 1 });
-  assert.equal(summarize(data, "year", "2026-10-31").find((r) => r.medium === "anime")?.count, 2);
+  assert.deepEqual(month.find((r) => r.medium === "movie"), { medium: "movie", works: 1, progress: 0, views: 2 });
+  assert.deepEqual(month.find((r) => r.medium === "anime"), { medium: "anime", works: 1, progress: 1, views: 0 });
+  assert.equal(summarize(data, "year", "2026-10-31").find((r) => r.medium === "anime")?.progress, 2);
   const months = monthlyCounts(data, "2026");
   assert.equal(months[9], 3);
   assert.equal(months[8], 1);
@@ -42,7 +42,7 @@ test("週は月曜から日曜で、年だけの記録は数えない", () => {
   ];
   const data = { franchises: [], people: [], works: [novel], logs };
   assert.deepEqual(periodRange("week", "2026-11-12"), { from: "2026-11-09", to: "2026-11-15" });
-  assert.deepEqual(summarize(data, "week", "2026-11-12"), [{ medium: "novel", works: 1, count: 2 }]);
+  assert.deepEqual(summarize(data, "week", "2026-11-12"), [{ medium: "novel", works: 1, progress: 0, views: 2 }]);
 });
 
 test("年のまとめは日付不明を除き、最多月と作品数を数える", () => {
@@ -56,7 +56,7 @@ test("年のまとめは日付不明を除き、最多月と作品数を数え�
   ];
   const data = { franchises: [], people: [], works: [work], logs };
   assert.deepEqual(recordedYears(data), ["2025", "2026"]);
-  assert.equal(yearSummary(data, "2026").totalLogs, 3);
+  assert.equal(yearSummary(data, "2026").views, 3);
   assert.equal(yearSummary(data, "2026").works.length, 1);
   assert.equal(yearSummary(data, "2026").works[0].rating, 5);
   assert.deepEqual(yearSummary(data, "2026").busiestMonth, { month: "2026-02", count: 2 });

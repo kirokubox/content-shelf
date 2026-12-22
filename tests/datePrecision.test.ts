@@ -30,7 +30,7 @@ test("年だけの記録は月ごと・今月の集計に入れない", () => {
   const data = { franchises: [], works: [game], logs, people: [] };
   assert.equal(monthlyCounts(data, "2026")[0], 0);
   assert.equal(summarize(data, "month", "2026-01-15").length, 0);
-  assert.equal(summarize(data, "year", "2026-01-15")[0].count, 1);
+  assert.equal(summarize(data, "year", "2026-01-15")[0].views, 1);
 });
 
 test("古い作品に新しい項目を補う・ゲームの状態の名前", () => {

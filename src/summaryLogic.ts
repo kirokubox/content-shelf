@@ -1,8 +1,8 @@
 // 集計：作品数と回数・話数を混同しない（仕様181 §4.5）
-import { LOG_VIA_LABEL, PROGRESS_KIND } from "./constants.js";
-import { showsCompletionRow } from "./viewLogic.js";
+import { LOG_VIA_LABEL } from "./constants.js";
+import { finishes, groupLogs } from "./completionLogic.js";
 import { exportRange } from "./exportRange.js";
-import type { DataSet, Log, Medium } from "./types.js";
+import type { DataSet, DatePrecision, Log, Medium } from "./types.js";
 import { MEDIA } from "./types.js";
 
 export type Period = "week" | "month" | "year" | "all";
@@ -19,10 +19,12 @@ export function periodRange(period: Period, today: string): { from: string; to: 
 
 export interface MediumSummary {
   medium: Medium;
-  /** 記録がある作品の数 */
+  /** 記録か、最後まで見た・読んだ1回がある作品の数 */
   works: number;
-  /** 記録の回数（話・巻・号・鑑賞の合計） */
-  count: number;
+  /** 続きを記録した回数（まとめて進めても1回） */
+  progress: number;
+  /** 鑑賞の数（感想だけの記録は入れない） */
+  views: number;
 }
 
 function liveLogs(data: DataSet): { logs: Log[]; mediumOf: Map<string, Medium> } {
@@ -31,54 +33,71 @@ function liveLogs(data: DataSet): { logs: Log[]; mediumOf: Map<string, Medium> }
   return { logs: data.logs.filter((l) => l.deletedAt === null && mediumOf.has(l.workId)), mediumOf };
 }
 
+/** 期間に入る日付か。年だけの日付は月・週に、月だけの日付は週に割り当てない。日付不明は全期間だけ */
+function inRange(date: string, precision: DatePrecision | undefined, period: Period, range: { from: string; to: string }): boolean {
+  if (period === "all") return true;
+  if (precision === "unknown") return false;
+  if ((period === "month" || period === "week") && precision === "year") return false;
+  if (period === "week" && precision === "month") return false;
+  return date >= range.from && date <= range.to;
+}
+
+interface FinishEntry {
+  workId: string;
+  medium: Medium;
+  date: string;
+  precision: DatePrecision;
+}
+
+/** 最後まで見た・読んだ1回ずつ（全作品） */
+function allFinishes(data: DataSet): FinishEntry[] {
+  const byWork = groupLogs(data.logs);
+  return data.works
+    .filter((w) => w.deletedAt === null)
+    .flatMap((w) => finishes(w, byWork.get(w.id) ?? []).map((f) => ({ workId: w.id, medium: w.medium, date: f.date, precision: f.precision })));
+}
+
 export function summarize(data: DataSet, period: Period, today: string): MediumSummary[] {
-  const { from, to } = periodRange(period, today);
+  const range = periodRange(period, today);
   const { logs, mediumOf } = liveLogs(data);
-  const map = new Map<Medium, { works: Set<string>; count: number }>();
-  for (const l of logs) {
-    if (l.date < from || l.date > to) continue;
-    // 年だけの記録は月・週の集計に入れない（1月1日として持っているため）
-    if ((period === "month" || period === "week") && l.datePrecision === "year") continue;
-    // 月だけの記録も、特定の1週間には割り当てない（週次書き出しと同じ）
-    if (period === "week" && l.datePrecision === "month") continue;
-    const m = mediumOf.get(l.workId)!;
-    const cur = map.get(m) ?? { works: new Set<string>(), count: 0 };
-    cur.works.add(l.workId);
-    cur.count += 1;
+  const map = new Map<Medium, { works: Set<string>; progress: number; views: number }>();
+  const of = (m: Medium) => {
+    const cur = map.get(m) ?? { works: new Set<string>(), progress: 0, views: 0 };
     map.set(m, cur);
+    return cur;
+  };
+  for (const l of logs) {
+    if (l.impression || !inRange(l.date, l.datePrecision, period, range)) continue;
+    const cur = of(mediumOf.get(l.workId)!);
+    cur.works.add(l.workId);
+    if (l.kind === "view") cur.views += 1;
+    else cur.progress += 1;
   }
-  return MEDIA.filter((m) => map.has(m)).map((m) => ({ medium: m, works: map.get(m)!.works.size, count: map.get(m)!.count }));
+  for (const f of allFinishes(data)) if (inRange(f.date, f.precision, period, range)) of(f.medium).works.add(f.workId);
+  return MEDIA.filter((m) => map.has(m)).map((m) => ({ medium: m, works: map.get(m)!.works.size, progress: map.get(m)!.progress, views: map.get(m)!.views }));
 }
 
-/** 回数の単位（アニメ＝話、マンガ＝巻、週刊誌＝号、映画＝回） */
-export function countUnit(medium: Medium): string {
-  if (medium === "novel") return "冊";
-  const kind = PROGRESS_KIND[medium];
-  if (kind === "episode") return "話";
-  if (kind === "volume") return "巻";
-  if (kind === "issue") return "号";
-  return "回";
+/** 「これまで」の回数（例：進捗24回・鑑賞2回）。まとめて進めた記録も1回なので、話・巻とは書かない */
+export function soFarText(row: Pick<MediumSummary, "progress" | "views">): string {
+  return [row.progress > 0 ? `進捗${row.progress}回` : "", row.views > 0 ? `鑑賞${row.views}回` : ""].filter(Boolean).join("・");
 }
 
-/** 今年の月ごとの記録数（1〜12月） */
+/** 今年の月ごとの記録数（鑑賞＋進捗。1〜12月） */
 export function monthlyCounts(data: DataSet, year: string): number[] {
   const out = Array.from({ length: 12 }, () => 0);
   const { logs } = liveLogs(data);
   for (const l of logs) {
-    if (l.datePrecision === "unknown" || l.date.slice(0, 4) !== year || l.datePrecision === "year") continue;
+    if (l.impression || l.datePrecision === "unknown" || l.date.slice(0, 4) !== year || l.datePrecision === "year") continue;
     out[Number(l.date.slice(5, 7)) - 1] += 1;
   }
   return out;
 }
 
-/** 記録へ移った作品の数（期間内） */
-export function completedWorks(data: DataSet, period: Period, today: string): number {
-  const { from, to } = periodRange(period, today);
-  return data.works.filter((w) => w.deletedAt === null && showsCompletionRow(w) && w.completedAt !== null &&
-    (period === "all" || w.completedPrecision !== "unknown") &&
-    (period !== "month" && period !== "week" || w.completedPrecision !== "year") &&
-    (period !== "week" || w.completedPrecision !== "month") &&
-    w.completedAt.slice(0, 10) >= from && w.completedAt.slice(0, 10) <= to).length;
+/** 最後まで見た・読んだ作品の数と回数（期間内。再鑑賞・再完走も1回ずつ数える） */
+export function completedCount(data: DataSet, period: Period, today: string): { works: number; times: number } {
+  const range = periodRange(period, today);
+  const hits = allFinishes(data).filter((f) => inRange(f.date, f.precision, period, range));
+  return { works: new Set(hits.map((f) => f.workId)).size, times: hits.length };
 }
 
 // ---------- 月のまとめ（v0.15.0） ----------
@@ -86,22 +105,26 @@ export function completedWorks(data: DataSet, period: Period, today: string): nu
 export interface MonthWork {
   workId: string;
   medium: Medium;
-  /** その月の記録の数 */
+  /** その期間の記録の数（感想だけの記録は入れない） */
   count: number;
   /** その月の記録のうち、いちばん高い星（無ければ null） */
   rating: number | null;
-  /** その月で最初に記録した日 */
+  /** その期間で最初に記録した・最後まで見た日 */
   firstDate: string;
 }
 
 export interface MonthSummary {
   /** YYYY-MM */
   month: string;
-  /** その月に記録がある作品（最初に記録した日の順） */
+  /** 記録か、最後まで見た・読んだ1回がある作品（最初の日の順） */
   works: MonthWork[];
+  /** 星・感想を眺める用の作品：works に、感想だけを書いた作品も足したもの */
+  reviewed: MonthWork[];
   byMedium: MediumSummary[];
-  totalLogs: number;
-  /** その月に最後まで見た・読んだ作品の数 */
+  /** 鑑賞の数と進捗の数。足すと「月ごとの記録」になる */
+  views: number;
+  progress: number;
+  /** 最後まで見た・読んだ回数 */
   completed: number;
   /** 中身を眺める用（v1.3.0）：作品ごとの感想の最初の一言、記録の写真（新しい順）、どこで（場所・視聴手段）の割合 */
   extras: PeriodExtras;
@@ -143,6 +166,7 @@ export function periodExtras(logs: readonly Log[]): PeriodExtras {
   }
   const counts = new Map<string, number>();
   for (const l of logs) {
+    if (l.impression) continue;
     const label = l.place.trim() || (l.via ? LOG_VIA_LABEL[l.via] : "");
     if (label) counts.set(label, (counts.get(label) ?? 0) + 1);
   }
@@ -201,37 +225,49 @@ export function coverSheetTitle(label: string, mediumLabel: string | null): stri
   return mediumLabel ? `${label}・${mediumLabel}` : label;
 }
 
-/** ホームの今週の1行（例：アニメ4話・週刊誌1号・小説1冊）。記録が無ければ空 */
+/** ホームの今週の1行（例：アニメ4回・小説1冊）。記録した回数で、まとめて進めた記録も1回。記録が無ければ空 */
 export function weekLine(rows: readonly MediumSummary[], label: (m: Medium) => string): string {
-  return rows.map((r) => `${label(r.medium)}${r.count}${countUnit(r.medium)}`).join("・");
+  return rows.map((r) => ({ m: r.medium, n: r.progress + r.views })).filter((x) => x.n > 0).map((x) => `${label(x.m)}${x.n}${x.m === "novel" ? "冊" : "回"}`).join("・");
 }
 
-/** 月のまとめ。年だけの記録は月に割り当てない（集計タブの「今月」と同じ） */
-export function monthSummary(data: DataSet, month: string): MonthSummary {
+/** 期間のまとめ（月・年で共通） */
+function periodSummary(data: DataSet, period: "month" | "year", first: string): Omit<MonthSummary, "month"> {
+  const range = periodRange(period, first);
   const { logs, mediumOf } = liveLogs(data);
+  const inPeriod = logs.filter((l) => inRange(l.date, l.datePrecision, period, range));
   const map = new Map<string, MonthWork>();
-  let totalLogs = 0;
-  const inPeriod: Log[] = [];
-  for (const l of logs) {
-    if (l.datePrecision === "unknown" || l.date.slice(0, 7) !== month || l.datePrecision === "year") continue;
-    totalLogs += 1;
-    inPeriod.push(l);
-    const cur = map.get(l.workId);
-    if (!cur) {
-      map.set(l.workId, { workId: l.workId, medium: mediumOf.get(l.workId)!, count: 1, rating: l.rating, firstDate: l.date });
-      continue;
-    }
-    cur.count += 1;
+  const counted = new Set<string>();
+  let views = 0;
+  let progress = 0;
+  const touch = (workId: string, medium: Medium, date: string): MonthWork => {
+    const cur = map.get(workId) ?? { workId, medium, count: 0, rating: null, firstDate: date };
+    if (date < cur.firstDate) cur.firstDate = date;
+    map.set(workId, cur);
+    return cur;
+  };
+  for (const l of inPeriod) {
+    const cur = touch(l.workId, mediumOf.get(l.workId)!, l.date);
     if (l.rating !== null && (cur.rating === null || l.rating > cur.rating)) cur.rating = l.rating;
-    if (l.date < cur.firstDate) cur.firstDate = l.date;
+    if (l.impression) continue;
+    counted.add(l.workId);
+    cur.count += 1;
+    if (l.kind === "view") views += 1;
+    else progress += 1;
   }
-  const works = [...map.values()].sort((a, b) => a.firstDate.localeCompare(b.firstDate) || a.workId.localeCompare(b.workId));
-  const byMedium = MEDIA.map((m) => {
-    const list = works.filter((w) => w.medium === m);
-    return { medium: m, works: list.length, count: list.reduce((sum, w) => sum + w.count, 0) };
-  }).filter((row) => row.works > 0);
-  const completed = completedWorks(data, "month", month + "-01");
-  return { month, works, byMedium, totalLogs, completed, extras: periodExtras(inPeriod) };
+  const done = allFinishes(data).filter((f) => inRange(f.date, f.precision, period, range));
+  for (const f of done) {
+    touch(f.workId, f.medium, f.date);
+    counted.add(f.workId);
+  }
+  const reviewed = [...map.values()].sort((a, b) => a.firstDate.localeCompare(b.firstDate) || a.workId.localeCompare(b.workId));
+  const works = reviewed.filter((w) => counted.has(w.workId));
+  const byMedium = summarize(data, period, first);
+  return { works, reviewed, byMedium, views, progress, completed: done.length, extras: periodExtras(inPeriod) };
+}
+
+/** 月のまとめ。年だけの記録は月に割り当てない */
+export function monthSummary(data: DataSet, month: string): MonthSummary {
+  return { month, ...periodSummary(data, "month", `${month}-01`) };
 }
 
 /** 月を n か月ずらす（YYYY-MM） */
@@ -253,38 +289,15 @@ export interface YearSummary extends Omit<MonthSummary, "month"> {
 
 /** 年が分かる記録だけで作る。日付不明は含めない。 */
 export function yearSummary(data: DataSet, year: string): YearSummary {
-  const { logs, mediumOf } = liveLogs(data);
-  const map = new Map<string, MonthWork>();
-  const months = Array.from({ length: 12 }, () => 0);
-  let totalLogs = 0;
-  const inPeriod: Log[] = [];
-  for (const l of logs) {
-    if (l.datePrecision === "unknown" || l.date.slice(0, 4) !== year) continue;
-    totalLogs += 1;
-    inPeriod.push(l);
-    if (l.datePrecision !== "year") months[Number(l.date.slice(5, 7)) - 1] += 1;
-    const cur = map.get(l.workId);
-    if (!cur) {
-      map.set(l.workId, { workId: l.workId, medium: mediumOf.get(l.workId)!, count: 1, rating: l.rating, firstDate: l.date });
-    } else {
-      cur.count += 1;
-      if (l.rating !== null && (cur.rating === null || l.rating > cur.rating)) cur.rating = l.rating;
-      if (l.date < cur.firstDate) cur.firstDate = l.date;
-    }
-  }
-  const works = [...map.values()].sort((a, b) => a.firstDate.localeCompare(b.firstDate) || a.workId.localeCompare(b.workId));
-  const byMedium = MEDIA.map((medium) => {
-    const list = works.filter((w) => w.medium === medium);
-    return { medium, works: list.length, count: list.reduce((sum, w) => sum + w.count, 0) };
-  }).filter((row) => row.works > 0);
-  const completed = completedWorks(data, "year", year + "-01-01");
+  const months = monthlyCounts(data, year);
   const max = Math.max(...months);
   const index = months.indexOf(max);
   const busiestMonth = max > 0 ? { month: `${year}-${String(index + 1).padStart(2, "0")}`, count: max } : null;
-  return { year, works, byMedium, totalLogs, completed, busiestMonth, extras: periodExtras(inPeriod) };
+  return { year, ...periodSummary(data, "year", `${year}-01-01`), busiestMonth };
 }
 
+/** 記録か、最後まで見た・読んだ1回がある年 */
 export function recordedYears(data: DataSet): string[] {
-  const liveWorkIds = new Set(data.works.filter((w) => w.deletedAt === null).map((w) => w.id));
-  return [...new Set(data.logs.filter((l) => l.deletedAt === null && l.datePrecision !== "unknown" && liveWorkIds.has(l.workId)).map((l) => l.date.slice(0, 4)))].sort();
+  const dated = [...liveLogs(data).logs.map((l) => ({ date: l.date, precision: l.datePrecision })), ...allFinishes(data)];
+  return [...new Set(dated.filter((x) => x.precision !== "unknown").map((x) => x.date.slice(0, 4)))].sort();
 }

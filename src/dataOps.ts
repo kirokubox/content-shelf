@@ -2,6 +2,7 @@ import { ACCESSES, LOG_VIAS, PURCHASE_FORMATS, PURCHASE_STAGES, SEASONS, WORK_ST
 import type { Access, Cour, DataSet, DigitalStore, FuzzyDate, Log, Person, VolumeDate, VolumeRange, Work } from "./types.js";
 import { isDateKey } from "./dateUtils.js";
 import { normAirSlot } from "./airSlot.js";
+import { isCompletion, isFinishedBy } from "./completionLogic.js";
 
 /** 変更分（id で上書き・追加）を全体へ反映した新しいデータ */
 export function applyChanges(data: DataSet, changes: Partial<DataSet>): DataSet {
@@ -95,6 +96,8 @@ export function normalizeWork(w: Work): Work {
   const acc = normAccess(x.access, x.accessStore);
   return {
     ...w,
+    ...(x.completions === undefined ? {} : { completions: Array.isArray(x.completions) ? x.completions.filter(isCompletion) : [] }),
+    ...(x.finishedBy === undefined ? {} : { finishedBy: isFinishedBy(x.finishedBy) ? x.finishedBy : undefined }),
     partLabel: typeof w.partLabel === "string" ? w.partLabel : "",
     cours: normCours(w.cours),
     rounds: typeof w.rounds === "number" && Number.isInteger(w.rounds) && w.rounds >= 1 ? w.rounds : 1,
@@ -137,6 +140,7 @@ export function normalizeLog(l: Log): Log {
     ? [...new Set(l.personIds.filter(id => typeof id === "string" && id.trim()))] : [];
   if (typeof l.entryTitle !== "string") delete out.entryTitle;
   if (l.photoIds !== undefined) out.photoIds = Array.isArray(l.photoIds) ? [...new Set(l.photoIds.filter((id): id is string => typeof id === "string" && id !== ""))].slice(0, 10) : [];
+  if (l.impression !== true) delete out.impression;
   if (precision) out.datePrecision = precision;
   else delete out.datePrecision;
   return out;

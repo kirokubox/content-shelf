@@ -2,8 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildBackup, parseBackup } from "../src/backup.js";
 import { emptyWork, newLog } from "../src/workFactory.js";
-import { afterView, showsCompletionRow } from "../src/viewLogic.js";
-import { completedWorks, summarize } from "../src/summaryLogic.js";
+import { afterView } from "../src/viewLogic.js";
+import { completedCount, summarize } from "../src/summaryLogic.js";
+import { buildRecordItems } from "../src/recordItems.js";
 import { searchMine } from "../src/searchLogic.js";
 import type { DataSet, Work, Log } from "../src/types.js";
 
@@ -28,9 +29,9 @@ test("日付不明と年だけの完了を登録月に含めない", () => {
   for(const datePrecision of ["year","unknown"] as const) {
     const l = {...view(w),datePrecision,date:datePrecision === "year" ? "2025-01-01":"1900-01-01"};
     const d = data(afterView(w,[],l,true),l);
-    assert.equal(completedWorks(d,"all","2025-01-01"),1);
-    assert.equal(completedWorks(d,"year","2025-01-01"),datePrecision === "year" ? 1 : 0);
-    assert.equal(completedWorks(d,"month","2025-01-01"),0);
+    assert.equal(completedCount(d,"all","2025-01-01").times,1);
+    assert.equal(completedCount(d,"year","2025-01-01").times,datePrecision === "year" ? 1 : 0);
+    assert.equal(completedCount(d,"month","2025-01-01").times,0);
   }
 });
 
@@ -54,8 +55,8 @@ test("新しい2種類の検索・バックアップ・件数・代わりの行"
     const result = parseBackup(JSON.stringify(buildBackup(d,now)));
     assert.ok(result.ok);
     assert.equal(searchMine(result.data,"空の庭")[0].logs.length,2);
-    assert.equal(completedWorks(d,"all","2026-12-17"),0);
-    assert.equal(showsCompletionRow(work),false);
-    assert.deepEqual(summarize(d,"all","2026-12-17").find(x=>x.medium===m),{medium:m,works:1,count:2});
+    assert.equal(completedCount(d,"all","2026-12-17").times,0);
+    assert.equal(buildRecordItems(d).filter(x=>x.done).length,0);
+    assert.deepEqual(summarize(d,"all","2026-12-17").find(x=>x.medium===m),{medium:m,works:1,progress:0,views:2});
   }
 });

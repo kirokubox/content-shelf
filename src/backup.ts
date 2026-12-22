@@ -1,5 +1,6 @@
 // バックアップの保存・検証・追加の差分。画面の言葉は「バックアップを保存／バックアップから戻す／バックアップから追加」
 import { isDateKey } from "./dateUtils.js";
+import { groupLogs, isCompletion, isFinishedBy, mergeCompletions } from "./completionLogic.js";
 import { DATA_VERSION } from "./constants.js";
 import { migrateV1ToV2, migrateV2ToV3 } from "./migrate.js";
 import type { MigrationReport, MigrationV3Report } from "./migrate.js";
@@ -51,7 +52,9 @@ function checkWorkV2(r: unknown): r is Work {
     (x.workState === null || (WORK_STATES as readonly unknown[]).includes(x.workState)) &&
     Array.isArray(x.cours) &&
     isObj(x.purchase) &&
-    isStr(x.partLabel)
+    isStr(x.partLabel) &&
+    (x.completions === undefined || (Array.isArray(x.completions) && x.completions.every(isCompletion))) &&
+    (x.finishedBy === undefined || isFinishedBy(x.finishedBy))
   );
 }
 
@@ -150,10 +153,11 @@ export interface UpdatePlan {
 
 /**
  * 更新：同じ id は、取り込む方の updatedAt が新しいときだけ上書きする。無い id は足す。
- * 端末で後から直したもの（端末の方が新しい）は残る
+ * 端末で後から直したもの（端末の方が新しい）は残る。
+ * 作品の完走の履歴だけは両方を合わせる（作品を丸ごと入れ替えて、過去の回数が減らないように。v2.0.0）
  */
 export function planUpdate(current: DataSet, incoming: DataSet): UpdatePlan {
-  const pick = <T extends { id: string; updatedAt: string }>(cur: T[], inc: T[]) => {
+  const pick = <T extends { id: string; updatedAt: string }>(cur: T[], inc: T[], join?: (base: T, other: T, otherIsIncoming: boolean) => T) => {
     const map = new Map(cur.map((r) => [r.id, r]));
     let added = 0;
     let updated = 0;
@@ -162,13 +166,22 @@ export function planUpdate(current: DataSet, incoming: DataSet): UpdatePlan {
     for (const r of inc) {
       const c = map.get(r.id);
       if (!c) { out.push(r); added += 1; }
-      else if (r.updatedAt > c.updatedAt) { out.push(r); updated += 1; }
-      else kept += 1;
+      else if (r.updatedAt > c.updatedAt) { out.push(join ? join(r, c, false) : r); updated += 1; }
+      else {
+        const joined = join ? join(c, r, true) : c;
+        if (joined !== c) { out.push(joined); updated += 1; }
+        else kept += 1;
+      }
     }
     return { out, added, updated, kept };
   };
   const f = pick(current.franchises, incoming.franchises);
-  const w = pick(current.works, incoming.works);
+  const curLogs = groupLogs(current.logs);
+  const incLogs = groupLogs(incoming.logs);
+  const w = pick(current.works, incoming.works, (base, other, otherIsIncoming) => {
+    const [mine, theirs] = otherIsIncoming ? [curLogs, incLogs] : [incLogs, curLogs];
+    return mergeCompletions(base, other, theirs.get(other.id) ?? [], mine.get(base.id) ?? []);
+  });
   const l = pick(current.logs, incoming.logs);
   const p = pick(current.people, incoming.people);
   return {

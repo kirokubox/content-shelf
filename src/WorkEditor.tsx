@@ -1,19 +1,22 @@
 import { RecordPeople, useRecordPeople } from "./RecordPeople";
 import { EntryTitle } from "./EntryTitle";
-import { firstView, isListeningOrChannel, withViewDate } from "./viewLogic";
+import { isListeningOrChannel } from "./viewLogic";
+import { canEditCompletionDate, completionMode, effectiveCompletions } from "./completionLogic";
+import { settleEdited } from "./recordLogic";
+import { sameTitleWorks } from "./searchLogic";
 import { useEffect, useRef, useState } from "react";
 import AutoGrowTextarea from "./AutoGrowTextarea";
 import { preparePhoto } from "./photos";
 import { deletePhoto, putPhotos } from "./storage";
 import { rememberPhoto, useCoverSrc } from "./useCover";
-import { ACCESS_LABEL, RENTAL_HINT, EDITION_CANDIDATES, expectLabel, shapeText, EVENT_KIND_LABEL, MEDIUM_LABEL, PLATFORMS, PURCHASE_FORMAT_LABEL, PURCHASE_STAGE_LABEL, isStageEvent, WEEKDAY_LABEL, doneWord, hasOngoingStatus, hasVia, purchaseFormatChoices, workPeopleLabel, workStateChoices, workStateWord, workStatusWord } from "./constants";
-import { SEASON_WORD, addCour, courPeriodOf, defaultVia, formatCour, hasCourIn } from "./courLogic";
+import { ACCESS_LABEL, RENTAL_HINT, EDITION_CANDIDATES, expectLabel, shapeText, EVENT_KIND_LABEL, MEDIUM_LABEL, PLATFORMS, PURCHASE_FORMAT_LABEL, PURCHASE_STAGE_LABEL, isStageEvent, WEEKDAY_LABEL, doneWord, hasOngoingStatus, hasVia, isReading, purchaseFormatChoices, workPeopleLabel, workStateChoices, workStateWord, workStatusWord } from "./constants";
+import { SEASON_WORD, addCour, courPeriodOf, defaultVia, formatCour, hasCourIn, subLabel } from "./courLogic";
 import { viaFromPlace } from "./migrate";
 import { dateKeyFromInput, formatDate, formatDateShort, inputFromDateKey, isDateKey, nowIso, weekdayOf } from "./dateUtils";
 import { DateField, DateInput, PlaceField, SegRow, StoreField, YenField } from "./formParts";
 import type { PrecisionChoice } from "./formParts";
 import { Icon } from "./Icon";
-import { addCurrentRerun, progressKindOf, withAutoStatus } from "./progressLogic";
+import { addCurrentRerun, progressKindOf } from "./progressLogic";
 import { Screen, Stars } from "./Screen";
 import { ConfirmSheet } from "./BottomSheet";
 import { airedFromAnilist, courOf, splitPartLabel, workStateOf } from "./anilist";
@@ -21,7 +24,7 @@ import type { AnilistMedia } from "./anilist";
 import { AnilistResults } from "./AnilistPicker";
 import { personNames, resolveFranchise, resolvePeople } from "./linkLogic";
 import { storeCandidates } from "./purchaseLogic";
-import type { AirSlot, Access, ClearLevel, Cour, DataSet, DigitalStore, EventKind, FuzzyDate, StoredPhoto, Franchise, Log, Medium, PaperPlace, Person, PurchaseFormat, PurchaseStage, RangeMedium, Season, VolumeDate, VolumeRange, Work, WorkStatus } from "./types";
+import type { AirSlot, Access, ClearLevel, Cour, DataSet, DatePrecision, DigitalStore, EventKind, FuzzyDate, StoredPhoto, Franchise, Log, Medium, PaperPlace, Person, PurchaseFormat, PurchaseStage, RangeMedium, Season, VolumeDate, VolumeRange, Work, WorkStatus } from "./types";
 import { MEDIA, PURCHASE_STAGES, SEASONS, UNKNOWN_DATE } from "./types";
 import { emptyWork, newLog } from "./workFactory";
 import { formatSlotTime, parseSlotTime, toAirSlot } from "./airSlot";
@@ -243,10 +246,6 @@ function AccessFields({ w, set }: { w: Work; set: (patch: Partial<Work>) => void
   );
 }
 
-function isReadingWord(medium: Medium): boolean {
-  return medium === "manga" || medium === "novel";
-}
-
 interface Props {
   /** null＝新規 */
   work: Work | null;
@@ -256,6 +255,10 @@ interface Props {
   data: DataSet;
   /** 検索画面でAniListの作品を選んで来たとき */
   pick?: AnilistMedia | null;
+  /** 「記録を追加」で見つからなかったときに引き継ぐ題名 */
+  initialTitle?: string;
+  /** 登録済みの作品を開く（新規のとき、同じ種類・同じ題名を知らせる） */
+  onOpenExisting?: (work: Work) => void;
   focusLatest?: boolean;
   /** 「種類を変える」に出す種類（使う種類）。今の種類は、外してあっても出す */
   media: Medium[];
@@ -265,11 +268,11 @@ interface Props {
   onSave: (work: Work, firstLogs: Log[], created: { franchises: Franchise[]; people: Person[] }) => Promise<void>;
 }
 
-export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest, media, onCancel, onDelete, onSave }: Props) {
+export function WorkEditor({ work, initialMedium, today, data, pick, initialTitle = "", onOpenExisting, focusLatest, media, onCancel, onDelete, onSave }: Props) {
   const isNew = work === null;
   // 週刊誌は登録したらすぐ毎週数えたいので、発売日の欄を最初から出す
   const withMagazineSchedule = (x: Work): Work => (x.medium === "magazine" && !x.schedule ? { ...x, schedule: { firstDate: today, firstNumber: 1, skipDates: [] } } : x);
-  const [w, setW] = useState<Work>(() => work ?? withMagazineSchedule(emptyWork(initialMedium)));
+  const [w, setW] = useState<Work>(() => work ?? withMagazineSchedule({ ...emptyWork(initialMedium), title: initialTitle }));
   const kind = progressKindOf(w);
   // 電子の名前の候補：その人が前に入れたものだけ（v1.7.0）
   const storeChoices = storeCandidates(data.works);
@@ -294,6 +297,11 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
   const [viewPrecision, setViewPrecision] = useState<PrecisionChoice>("day");
   // ドラマの話数は、視聴中・中断のとき以外はたたむ（昔のドラマは「視聴済み」だけで十分。2026-11-01 本人）
   const [episodesOpen, setEpisodesOpen] = useState(() => w.medium !== "drama" || w.progress !== null || w.total !== null || w.latestKnown !== null || w.schedule !== null);
+  // 続きもの・ゲームを見終えた・読み終えた日。新しく登録するときは「日付不明」から（今日とは限らないため）
+  const ownLogs = work ? data.logs.filter((l) => l.workId === work.id) : [];
+  const finished = work ? effectiveCompletions(work, ownLogs).find((c) => c.round === work.rounds) ?? null : null;
+  const [donePrecision, setDonePrecision] = useState<PrecisionChoice>(finished?.precision ?? (isNew ? "unknown" : "day"));
+  const [doneDate, setDoneDate] = useState(finished ? inputFromDateKey(finished.date, finished.precision) : isNew ? "" : today);
   const [viewNote, setViewNote] = useState("");
   const [viewRating, setViewRating] = useState<number | null>(null);
   const [viewPlace, setViewPlace] = useState("");
@@ -324,6 +332,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
   const [photoBusy, setPhotoBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
+  const [leaveFor, setLeaveFor] = useState<Work | null>(null);
   // 文字を打ったかは ref で持つ（state にすると、最初の1文字の input の途中で描き直しが起き、打った文字が消えていた）
   const typed = useRef(false);
   const initialDraft = useRef<string | null>(null);
@@ -401,6 +410,13 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
   const scheduleOn = w.schedule !== null;
   const toggleSchedule = (on: boolean) => set({ schedule: on ? { firstDate: today, firstNumber: 1, skipDates: [] } : null });
 
+  // 続きもの・ゲームを済にするとき、見終えた日を選べる。記録とつながった日は、記録の方で直す
+  const asksDoneDate = (x: Work) => x.status === "done" && completionMode(x.medium) === "history" && !(isNew && x.medium === "game") && !(work?.status === "done" && finished && !canEditCompletionDate(finished, ownLogs));
+  const doneDateLabel = isReading(w.medium) ? "読み終えた日" : w.medium === "game" ? "クリアした日" : "見終えた日";
+  // 同じ種類・同じ題名（またはAniListの同じ作品）が、もう登録されているか
+  const anilistId = w.externalIds.anilist;
+  const registered = !isNew ? [] : [...new Set([...sameTitleWorks(data.works, w), ...data.works.filter((x) => anilistId && x.deletedAt === null && x.medium === w.medium && x.externalIds.anilist === anilistId)])];
+
   const save = async () => {
     if (saving) return;
     if (!w.title.trim()) return setError("タイトルを入れてください");
@@ -452,6 +468,10 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
       const slot = toAirSlot(Number(slotDay), minutes, "manual");
       airSlot = w.airSlot && w.airSlot.weekday === slot.weekday && w.airSlot.minutes === slot.minutes ? w.airSlot : slot;
     }
+    const askDone = asksDoneDate(w);
+    const doneKey = !askDone ? today : donePrecision === "none" ? null : dateKeyFromInput(doneDate, donePrecision);
+    if (!doneKey) return setError(donePrecision === "year" ? "年を4桁で入れてください（例：2015）" : `${doneDateLabel}を選んでください`);
+    if (askDone && doneKey > today) return setError("先の日付は入れられません");
     const now = nowIso();
     const fr = resolveFranchise(data.franchises, franchiseText, now);
     const pp = resolvePeople(data.people, personDraft.trim() ? [...people, personDraft] : people, now);
@@ -483,15 +503,9 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
       updatedAt: now,
       touchedAt: isNew ? now : w.touchedAt,
     };
-    if (next.status === "done" && !next.completedAt) next = { ...next, completedAt: now };
-    if (next.status !== "done") next = { ...next, completedAt: null, completedPrecision: undefined };
-    next = withAutoStatus(next, now);
-    // 編集で今期の再放送のクールを足したら、詳細の「今期の再放送を足す」と同じく扱う（済なら2周目から）
-    const period = courPeriodOf(today);
-    if (!isNew && work && !hasCourIn(work, period, "rerun") && hasCourIn(next, period, "rerun")) next = addCurrentRerun(next, today, now);
     const firstLogs: Log[] = [];
-    // 2周目から・読み終わってる：日付不明の「済」の記録を1件付けて、2周目から始める
-    if (isNew && !isListeningOrChannel(w.medium) && seenBefore) firstLogs.push(newLog({ workId: next.id, kind: "view", date: UNKNOWN_DATE, datePrecision: "unknown", note: "", source: "" }, now));
+    // 2周目から：1周目を日付不明で残す（映画・小説などは鑑賞の記録、続きもの・ゲームは完走の履歴）
+    if (isNew && completionMode(w.medium) === "views" && seenBefore) firstLogs.push(newLog({ workId: next.id, kind: "view", date: UNKNOWN_DATE, datePrecision: "unknown", note: "", source: "" }, now));
     let firstLog: Log | null = null;
     if (isNew && kind === "none" && next.status === "done") {
       if (viewPrecision !== "none" || viewNote.trim() || viewRating || entryTitle.trim()) {
@@ -523,8 +537,14 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
       }
       firstLogs.push(firstLog);
     }
-    const first = firstView(firstLogs, next.id);
-    if (first && kind === "none" && next.status === "done" && next.medium !== "game") next = withViewDate(next, first);
+    // 最後まで見た・読んだ日と完走の履歴をそろえる
+    const by = isNew && w.medium === "game" && firstLog
+      ? { date: firstLog.date, precision: firstLog.datePrecision ?? "day", logId: null }
+      : askDone ? { date: doneKey, precision: donePrecision as DatePrecision, logId: null } : { date: isNew ? UNKNOWN_DATE : today, precision: isNew ? "unknown" as const : "day" as const, logId: null };
+    next = settleEdited(work, next, ownLogs, by, now, { firstLogs, seenBefore: isNew && seenBefore && !isListeningOrChannel(w.medium) });
+    // 編集で今期の再放送のクールを足したら、詳細の「今期の再放送を足す」と同じく扱う（済なら2周目から）
+    const period = courPeriodOf(today);
+    if (work && !hasCourIn(work, period, "rerun") && hasCourIn(next, period, "rerun")) next = addCurrentRerun(next, today, now, ownLogs);
     await onSave(next, firstLogs, { franchises: fr.created, people: pp.created });
     setSaving(false);
   };
@@ -534,7 +554,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
   const accessUp = isNew && w.medium === "manga" && w.status === "active";
   const showEpisodes = kind !== "episode" || episodesOpen || w.status === "active" || w.status === "paused";
   const removePerson = (n: string) => setPeople(people.filter((x) => x !== n));
-  const draft = JSON.stringify({ w, progressText, totalText, latestText, firstNumberText, rangeRows, reservedRows, skipDraft, expectText, expectPrecision, volDateRows, seenBefore, viewDate, viewPrecision, viewNote, viewRating, viewPlace, entryTitle, guests: recordPeople.pending, franchiseText, people, slotDay, slotTime, personDraft, liveDraft, coverPhotoId: newPhoto?.photo.id ?? null });
+  const draft = JSON.stringify({ w, progressText, totalText, latestText, firstNumberText, rangeRows, reservedRows, skipDraft, expectText, expectPrecision, volDateRows, seenBefore, doneDate, donePrecision, viewDate, viewPrecision, viewNote, viewRating, viewPlace, entryTitle, guests: recordPeople.pending, franchiseText, people, slotDay, slotTime, personDraft, liveDraft, coverPhotoId: newPhoto?.photo.id ?? null });
   if (initialDraft.current === null) initialDraft.current = draft;
   const tryCancel = () => typed.current && draft !== initialDraft.current ? setDiscardOpen(true) : onCancel();
 
@@ -575,6 +595,18 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
             )}
           </div>
         </div>
+        {registered.length > 0 && (
+          <div className="registered" role="status">
+            <span className="field-label">登録済み</span>
+            {registered.slice(0, 5).map((x) => (
+              <button key={x.id} type="button" className="link-row" onClick={() => (typed.current && draft !== initialDraft.current ? setLeaveFor(x) : onOpenExisting?.(x))}>
+                <span>{[x.title, subLabel(x)].filter(Boolean).join(" ")}（{workStatusWord(x, x.status)}）</span>
+                <Icon name="chevron-right" size={18} />
+              </button>
+            ))}
+            {registered.length > 5 && <span className="field-hint">ほか{registered.length - 5}件</span>}
+          </div>
+        )}
         {/* 新しく登録するとき：自分との関係を、題名のすぐ下に大きなボタンで選ぶ（v1.7.0）。マンガの読書中だけ、読む手段もすぐ下に出す */}
         {isNew && w.medium !== "channel" && (
           <div className="status-big" role="radiogroup" aria-label="自分との関係">
@@ -612,6 +644,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
         )}
         {w.medium === "live" && <SegRow label="区分" value={w.eventKind} choices={EVENT_CHOICES} onChange={(v) => set({ eventKind: v })} />}
         {!isNew && w.medium !== "channel" && <SegRow label="状態" value={w.status} choices={statusChoices.map((s) => ({ value: s, label: workStatusWord(w, s) }))} onChange={(s) => set({ status: s })} />}
+        {asksDoneDate(w) && <DateField label={doneDateLabel} value={doneDate} precision={donePrecision} today={today} allowDateUnknown onChange={(v, p) => { setDoneDate(v); setDonePrecision(p); }} />}
         {w.medium !== "channel" && <SegRow label="作品" value={w.workState} choices={workStateChoices(w.medium).map((v) => ({ value: v, label: workStateWord(w.medium, v) }))} onChange={(v) => set({ workState: v })} />}
         {(w.medium === "anime" || w.medium === "drama") && <CoursEditor cours={w.cours} today={today} onChange={(cours) => set({ cours })} />}
       </div>
@@ -833,8 +866,8 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
         <div className="form card compact">
           <label className="toggle-row">
             <span className="toggle-text">
-              {isReadingWord(w.medium) ? "2周目から" : w.medium === "game" ? "2周目から" : "2周目から"}
-              <span className="field-hint">日付不明の「済」の記録を1件付けて、2周目から始めます（進み具合は0から）</span>
+              2周目から
+              <span className="field-hint">1周目を「日付不明」で残して、2周目から始めます（進み具合は0から）</span>
             </span>
             <input type="checkbox" checked={seenBefore} onChange={(e) => setSeenBefore(e.target.checked)} />
           </label>
@@ -963,6 +996,7 @@ export function WorkEditor({ work, initialMedium, today, data, pick, focusLatest
       </div>
       {error && <p ref={errorRef} className="field-error center" role="alert">{error}</p>}
     </Screen>
+    {leaveFor && <ConfirmSheet title="入力を破棄" message={`入力した内容を破棄して、登録済みの「${leaveFor.title}」を開きますか？`} confirmLabel="開く" cancelLabel="キャンセル" danger onConfirm={() => onOpenExisting?.(leaveFor)} onClose={() => setLeaveFor(null)} />}
     {discardOpen && <ConfirmSheet title="入力を破棄" message="保存していない入力があります。破棄しますか？" confirmLabel="破棄" cancelLabel="キャンセル" danger onConfirm={onCancel} onClose={() => setDiscardOpen(false)} />}
     </>
   );

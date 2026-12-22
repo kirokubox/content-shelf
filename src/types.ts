@@ -171,6 +171,10 @@ export interface Work extends Base {
   completedAt: string | null;
   /** 鑑賞記録から決まった完了日の精度。従来の完了日時には付かない */
   completedPrecision?: DatePrecision;
+  /** 完走の履歴（v2.0.0）。続きもの・ゲームは1周1件。古いデータには無く、完了日だけのまま使う */
+  completions?: Completion[];
+  /** 小説・映画などを今の済にした操作（v2.0.0）。logId＝その鑑賞の記録、null＝状態だけ。古いデータには無い（どの記録かを決めつけない） */
+  finishedBy?: FinishedBy;
   /** 最後に操作した日時（続きの並び順） */
   touchedAt: string;
   /** 出演・アーティストなど、この作品・公演に関わる人物（段階3） */
@@ -210,6 +214,25 @@ export interface AirSlot {
   source: "anilist" | "manual";
 }
 
+/** 今の済の元になった記録。round が今の周と違えば古い情報なので使わない */
+export interface FinishedBy {
+  logId: string | null;
+  round: number;
+  /** 済にした日時。このあとに足した記録があるかを見る */
+  at: string;
+}
+
+/** 最後まで見た・読んだ1回分（v2.0.0） */
+export interface Completion extends Base {
+  /** YYYY-MM-DD（細かさは precision） */
+  date: string;
+  precision: DatePrecision;
+  /** 何周目か */
+  round: number;
+  /** 元になった記録（最終話の進捗・読了の記録）。状態だけで済にしたときは null */
+  logId: string | null;
+}
+
 export type ClearLevel = "clear" | "complete" | "partway" | null;
 /** 記録の日付の細かさ。year＝年だけ（date は YYYY-01-01）、month＝年月だけ（YYYY-MM-01）、unknown＝日付不明（date は 1900-01-01。v0.17.0） */
 export type DatePrecision = "day" | "month" | "year" | "unknown";
@@ -245,6 +268,8 @@ export interface Log extends Base {
   source: string;
   /** 日付の細かさ（無ければ day。v0.8.0） */
   datePrecision?: DatePrecision;
+  /** 感想だけの記録（続きものの「感想を追加」）。鑑賞・進捗・最後までに数えない（v2.0.0）。古い記録には付かない */
+  impression?: boolean;
 }
 
 /** 人物（俳優・女優・アーティストなど）。手で登録する（仕様181 §2） */

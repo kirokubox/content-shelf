@@ -14,8 +14,8 @@ import { visibleFilterMedia } from "./mediaPrefs";
 import { LowRatedList, PhotoWall, PlaceBar, RatingBar, TopRatedList } from "./SummaryExtras";
 import {
   TOP_RATED_MIN,
-  completedWorks,
-  countUnit,
+  completedCount,
+  soFarText,
   coverSheetTitle,
   lowRated,
   monthLabel,
@@ -135,8 +135,12 @@ function Totals({ summary, workCount }: { summary: MonthSummary | YearSummary; w
           <dd>{workCount}</dd>
         </div>
         <div>
-          <dt>記録</dt>
-          <dd>{summary.totalLogs}</dd>
+          <dt>鑑賞</dt>
+          <dd>{summary.views}</dd>
+        </div>
+        <div>
+          <dt>進捗</dt>
+          <dd>{summary.progress}</dd>
         </div>
         <div>
           <dt>最後まで</dt>
@@ -145,6 +149,10 @@ function Totals({ summary, workCount }: { summary: MonthSummary | YearSummary; w
       </dl>
       {/* 種類ごとは1行に縮めた（v1.3.0）。チップでは絞らない */}
       <p className="muted small summary-media">{summary.byMedium.map((row) => `${MEDIUM_LABEL[row.medium]} ${row.works}`).join("・")}</p>
+      <details className="count-help">
+        <summary>数え方</summary>
+        <p className="muted small">鑑賞は見た・読んだ・遊んだ回数、進捗は続きを記録した回数（まとめて12話まで進めても1回）、最後までは見終えた・読み終えた回数（2回目以降も数えます）。映画は1回見ると、鑑賞と最後までに1つずつ入ります。感想だけの記録は数えません。</p>
+      </details>
     </section>
   );
 }
@@ -246,12 +254,13 @@ function MonthPanel({ data, month, today, enabledMedia, onChangeMonth, onOpen }:
   const workOf = useWorkOf(data);
   const { media, selected, setMedium } = useMediumFilter(summary, enabledMedia);
   const filtered = useMemo(() => worksOfMedium(summary.works, selected), [summary.works, selected]);
+  const reviewed = useMemo(() => worksOfMedium(summary.reviewed, selected), [summary.reviewed, selected]);
   const isCurrent = month >= today.slice(0, 7);
   const label = monthLabel(month);
   return (
     <>
       <PeriodNav label={label} prevLabel="前の月" nextLabel="次の月" onPrev={() => onChangeMonth(shiftMonth(month, -1))} onNext={isCurrent ? null : () => onChangeMonth(shiftMonth(month, 1))} />
-      {summary.works.length === 0 ? (
+      {summary.reviewed.length === 0 ? (
         <section className="card">
           <p className="muted">この月の記録はありません。</p>
         </section>
@@ -259,8 +268,8 @@ function MonthPanel({ data, month, today, enabledMedia, onChangeMonth, onOpen }:
         <>
           <Totals summary={summary} workCount={summary.works.length} />
           <MediumChips media={media} value={selected} onChange={setMedium} />
-          <CoverSection heading="この月の作品" label={label} fileKey={month} works={toWorks(filtered, workOf)} medium={selected} limit={COVER_SHEET_LIMIT} onOpen={onOpen} />
-          <Highlights works={filtered} min={TOP_RATED_MIN.month} notes={summary.extras.notes} workOf={workOf} onOpen={onOpen} resetKey={`${month}-${selected ?? "all"}`} />
+          {filtered.length > 0 && <CoverSection heading="この月の作品" label={label} fileKey={month} works={toWorks(filtered, workOf)} medium={selected} limit={COVER_SHEET_LIMIT} onOpen={onOpen} />}
+          <Highlights works={reviewed} min={TOP_RATED_MIN.month} notes={summary.extras.notes} workOf={workOf} onOpen={onOpen} resetKey={`${month}-${selected ?? "all"}`} />
           <PhotoWall photos={summary.extras.photos} workOf={workOf} onOpen={onOpen} />
           <PlaceBar places={summary.extras.places} />
         </>
@@ -274,6 +283,7 @@ function YearPanel({ data, year, today, enabledMedia, onChangeYear, onOpenMonth,
   const workOf = useWorkOf(data);
   const { media, selected, setMedium } = useMediumFilter(summary, enabledMedia);
   const filtered = useMemo(() => worksOfMedium(summary.works, selected), [summary.works, selected]);
+  const reviewed = useMemo(() => worksOfMedium(summary.reviewed, selected), [summary.reviewed, selected]);
   // 前後の年は記録がある年へ。未来には進めない
   const years = useMemo(() => recordedYears(data).filter((y) => y <= today.slice(0, 4)), [data, today]);
   const previousYear = years.filter((y) => y < year).pop();
@@ -284,7 +294,7 @@ function YearPanel({ data, year, today, enabledMedia, onChangeYear, onOpenMonth,
   return (
     <>
       <PeriodNav label={label} prevLabel="前の年" nextLabel="次の年" onPrev={previousYear ? () => onChangeYear(previousYear) : null} onNext={nextYear ? () => onChangeYear(nextYear) : null} />
-      {summary.works.length === 0 ? (
+      {summary.reviewed.length === 0 ? (
         <section className="card">
           <p className="muted">この年の記録はありません。</p>
         </section>
@@ -292,7 +302,7 @@ function YearPanel({ data, year, today, enabledMedia, onChangeYear, onOpenMonth,
         <>
           <Totals summary={summary} workCount={summary.works.length} />
           <MediumChips media={media} value={selected} onChange={setMedium} />
-          <CoverSection heading="この年の作品" label={label} fileKey={year} works={toWorks(filtered, workOf)} medium={selected} limit={YEAR_SHEET_LIMIT} onOpen={onOpen} />
+          {filtered.length > 0 && <CoverSection heading="この年の作品" label={label} fileKey={year} works={toWorks(filtered, workOf)} medium={selected} limit={YEAR_SHEET_LIMIT} onOpen={onOpen} />}
           <section className="card">
             <h2>月ごとの記録</h2>
             <div className="bars" role="group" aria-label="月ごとの記録数">
@@ -319,7 +329,7 @@ function YearPanel({ data, year, today, enabledMedia, onChangeYear, onOpenMonth,
               </button>
             </section>
           )}
-          <Highlights works={filtered} min={TOP_RATED_MIN.year} notes={summary.extras.notes} workOf={workOf} onOpen={onOpen} resetKey={`${year}-${selected ?? "all"}`} />
+          <Highlights works={reviewed} min={TOP_RATED_MIN.year} notes={summary.extras.notes} workOf={workOf} onOpen={onOpen} resetKey={`${year}-${selected ?? "all"}`} />
           <PhotoWall photos={summary.extras.photos} workOf={workOf} onOpen={onOpen} />
           <PlaceBar places={summary.extras.places} />
         </>
@@ -332,7 +342,7 @@ function YearPanel({ data, year, today, enabledMedia, onChangeYear, onOpenMonth,
 /** これまで（今までの「累計」）：全期間の種類ごとの作品数と回数、最後まで見た・読んだ数。年を切り替えても同じ */
 function SoFarCard({ data, today }: { data: DataSet; today: string }) {
   const rows = useMemo(() => summarize(data, "all", today), [data, today]);
-  const done = useMemo(() => completedWorks(data, "all", today), [data, today]);
+  const done = useMemo(() => completedCount(data, "all", today), [data, today]);
   if (rows.length === 0) return null;
   return (
     <section className="card">
@@ -344,18 +354,17 @@ function SoFarCard({ data, today }: { data: DataSet; today: string }) {
             <div className="row" key={m}>
               <dt>{MEDIUM_LABEL[m]}</dt>
               <dd>
-                {r.works}作品・{r.count}
-                {countUnit(m)}
+                {[`${r.works}作品`, soFarText(r)].filter(Boolean).join("・")}
               </dd>
             </div>
           );
         })}
         <div className="row">
           <dt>最後まで見た・読んだ</dt>
-          <dd>{done}作品</dd>
+          <dd>{done.works}作品・{done.times}回</dd>
         </div>
       </dl>
-      <p className="muted small">作品数は記録がある作品の数、回数は話・巻・号・鑑賞の数です。</p>
+      <p className="muted small">作品数は、記録か見終えた・読み終えた1回がある作品の数です。進捗は続きを記録した回数、鑑賞は見た・読んだ・遊んだ回数です。</p>
     </section>
   );
 }

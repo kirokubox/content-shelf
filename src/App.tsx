@@ -1,22 +1,25 @@
-import { useNavigation, restoredTab } from "./navigation";
+import { useListState, useNavigation, restoredTab } from "./navigation";
 import { PeopleView } from "./PeopleView";
 import { resolvePeople, personNames, unlinkPerson } from "./linkLogic";
 import type { Person } from "./types";
-import { afterView } from "./viewLogic";
+import { effectiveCompletions, finishOf, undoWork } from "./completionLogic";
+import { cancelFinish, cancelTarget, workAfterDelete, workAfterSave, workWithStatus } from "./recordLogic";
+import type { RecordItem } from "./recordItems";
+import { AddSheet, RecordPicker } from "./AddViews";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { applyAnilist, fetchAnilistByIds } from "./anilist";
 import type { AnilistMedia } from "./anilist";
-import { ConfirmSheet } from "./BottomSheet";
+import { ChoiceSheet, ConfirmSheet } from "./BottomSheet";
 import type { CoverChange } from "./CoverSheets";
-import { MEDIUM_LABEL, PURCHASE_STAGE_LABEL, REFRESH_INTERVAL_MS, hasVia, workStatusWord } from "./constants";
+import { PURCHASE_STAGE_LABEL, REFRESH_INTERVAL_MS, hasVia, workStatusWord } from "./constants";
 import { defaultVia } from "./courLogic";
 import { applyChanges, EMPTY_DATA } from "./dataOps";
-import { nowIso, todayKey } from "./dateUtils";
+import { formatLogDate, nowIso, todayKey } from "./dateUtils";
 import { Icon } from "./Icon";
 import { LogDetail } from "./LogDetail";
 import { LogSheet } from "./LogSheet";
 import { ENABLED_MEDIA_KEY, parseEnabledMedia, toggleMedium, visibleMedia } from "./mediaPrefs";
-import { addCurrentRerun, markNewVolume, movesProgress, progressKindOf, startAgain, stepForward, withAutoStatus } from "./progressLogic";
+import { addCurrentRerun, lastProgressLog, markNewVolume, progressKindOf, startAgain, stepForward, withAutoStatus } from "./progressLogic";
 import { buyVolumes, reserveVolumes, setPurchaseStage, storeCandidates, volumesText } from "./purchaseLogic";
 import type { Shape } from "./purchaseLogic";
 import { PurchaseView, VolumePickSheet } from "./PurchaseView";
@@ -45,12 +48,13 @@ type Overlay =
   | { kind: "cour" }
   | { kind: "detail"; workId: string }
   | { kind: "log"; workId: string; logId: string }
-  | { kind: "editor"; workId: string | null; medium: Medium; pick?: AnilistMedia; focusLatest?: boolean }
-  | { kind: "pickMedium" }
+  | { kind: "editor"; workId: string | null; medium: Medium; pick?: AnilistMedia; title?: string; focusLatest?: boolean }
+  | { kind: "add"; registerOnly?: boolean; title?: string }
+  | { kind: "record" }
   | { kind: "franchise"; id: string }
   | { kind: "person"; id: string };
 
-type SheetState = { workId: string; log: Log | null; newKind: Log["kind"]; finish?: boolean } | null;
+type SheetState = { workId: string; log: Log | null; newKind: Log["kind"]; finish?: boolean; impression?: boolean } | null;
 
 export default function App() {
   const [data, setData] = useState<DataSet>(EMPTY_DATA);
@@ -81,6 +85,8 @@ export default function App() {
   };
   const [removePerson, setRemovePerson] = useState<Person | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Work | null>(null);
+  /** 「読了を取り消す」で、どの記録かを選んでいる作品 */
+  const [cancelling, setCancelling] = useState<string | null>(null);
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [toast, showToast] = useToast();
   const today = todayKey();
@@ -96,7 +102,7 @@ export default function App() {
   }, []);
 
   /** AniListとつながった作品の表紙・話数・完結を確かめる（見た位置は変えない） */
-  const refreshExternal = useCallback(async (works: Work[], force: boolean): Promise<number> => {
+  const refreshExternal = useCallback(async (works: Work[], logs: Log[], force: boolean): Promise<number> => {
     const due = works.filter((w) => w.deletedAt === null && w.externalIds.anilist && w.status !== "done" &&
       (force || !w.infoCheckedAt || Date.now() - Date.parse(w.infoCheckedAt) > REFRESH_INTERVAL_MS));
     if (due.length === 0) return 0;
@@ -106,7 +112,11 @@ export default function App() {
     const changed = due
       .map((w) => {
         const m = byId.get(w.externalIds.anilist!);
-        return m ? withAutoStatus(applyAnilist(w, m, now), now) : null;
+        if (!m) return null;
+        // 済になるときの完走の日は、確かめた日ではなく最後の話を記録した日
+        const next = applyAnilist(w, m, now);
+        const last = lastProgressLog(next, logs);
+        return withAutoStatus(next, now, last && finishOf(last));
       })
       .filter((w): w is Work => w !== null);
     if (changed.length > 0) {
@@ -118,7 +128,7 @@ export default function App() {
 
   useEffect(() => {
     if (!loaded || !navigator.onLine) return;
-    refreshExternal(data.works, false).catch(() => {});
+    refreshExternal(data.works, data.logs, false).catch(() => {});
     // 開いたときに1回だけ
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
@@ -205,8 +215,12 @@ export default function App() {
   };
 
   const push = (o: Overlay) => setStack((s) => [...s, o]);
-  const reselect = useNavigation(tab, tab === "home" ? null : () => setTab("home"));
+  // 記録タブの「記録／作品」。位置はそれぞれ別に覚える
+  const [shelf, setShelf] = useListState<"records" | "works">("App.shelf", "records");
+  const reselect = useNavigation(tab === "records" ? `records-${shelf}` : tab, tab === "home" ? null : () => setTab("home"), tab);
   const pop = () => setStack((s) => s.slice(0, -1));
+  /** 「記録を追加」から保存したら、＋を押した元の画面へ戻る */
+  const leavePicker = () => setStack((s) => { const i = s.findIndex((o) => o.kind === "record"); return i < 0 ? s : s.slice(0, i); });
   const [pendingTab, setPendingTab] = useState<TabId | null>(null);
   const showList = (next: TabId) => {
     setPendingTab(null);
@@ -221,16 +235,19 @@ export default function App() {
   const workById = (id: string) => data.works.find((w) => w.id === id) ?? null;
 
   const step = (work: Work, date: string = today) => {
-    const r = stepForward(work, date, today);
+    const now = nowIso();
+    const draft = newLog({ workId: work.id, kind: "progress", date }, now);
+    const r = stepForward(work, date, today, now, draft.id);
     if ("error" in r) return showToast(r.error);
-    const log = newLog({ ...r.log, via: hasVia(work.medium) ? defaultVia(work, data.logs, today) : null });
+    const log = newLog({ ...draft, ...r.log, via: hasVia(work.medium) ? defaultVia(work, data.logs, today) : null }, now);
+    leavePicker();
     commit({ works: [r.work], logs: [log] });
     const kind = progressKindOf(work);
     const what = kind === "issue" ? "1号読んだ" : kind === "episode" ? `第${r.log.position}話を見た` : `${r.log.position}巻を読んだ`;
     const doneText = r.work.status === "done" && work.status !== "done" ? "。最後まで見たので記録へ移しました" : "";
     showToast(`${work.title}：${what}${doneText}`, 4000, {
       label: "取り消す",
-      onClick: () => commit({ works: [{ ...work, updatedAt: nowIso() }], logs: [{ ...log, deletedAt: nowIso() }] }),
+      onClick: () => { const at = nowIso(); void commit({ works: [undoWork(work, r.work, at)], logs: [{ ...log, updatedAt: at, deletedAt: at }] }); },
     });
   };
 
@@ -247,26 +264,42 @@ export default function App() {
       const r = stepForward(work, log.date, today);
       if ("error" in r) { showToast(r.error); return false; }
       saved = await commit({ people: created, works: [r.work], logs: [{ ...log, issueDate: r.log.issueDate }] });
-    } else if (movesProgress(work, log, isNew)) {
-      const now = nowIso();
-      const updated = withAutoStatus({ ...work, progress: log.position, status: work.status === "wish" || work.status === "paused" ? "active" : work.status, touchedAt: now, updatedAt: now }, now);
-      saved = await commit({ people: created, works: [updated], logs: [log] });
     } else {
-      const now = nowIso();
-      saved = await commit({ people: created, works: [{ ...afterView(work, data.logs, log, isNew, finish), touchedAt: now, updatedAt: now }], logs: [log] });
+      saved = await commit({ people: created, works: [workAfterSave(work, data.logs, log, isNew, finish, nowIso())], logs: [log] });
     }
     if (!saved) return false;
     for (const id of removedIds) await deletePhoto(id).catch(() => undefined);
     setSheet(null);
+    leavePicker();
     showToast(isNew ? "記録しました" : "記録を直しました");
     return true;
   };
 
-  const setStatus = (work: Work, status: WorkStatus) => {
-    const now = nowIso();
-    commit({ works: [{ ...work, status, completedAt: status === "done" ? work.completedAt ?? now : null, completedPrecision: status === "done" ? work.completedPrecision : undefined, touchedAt: now, updatedAt: now }] });
-    showToast(`「${workStatusWord(work, status)}」にしました`);
+  /** 作品の操作を保存し、「取り消す」つきで知らせる。logs は一緒に直した記録 */
+  const saveWithUndo = (before: Work, after: Work, message: string, logs: Log[] = []) => {
+    const old = data.logs.filter((l) => logs.some((x) => x.id === l.id));
+    void commit({ works: [after], logs }).then((ok) => {
+      if (!ok) return;
+      showToast(message, 5000, {
+        label: "取り消す",
+        onClick: () => { const at = nowIso(); void commit({ works: [undoWork(before, after, at)], logs: old.map((l) => ({ ...l, updatedAt: at })) }); },
+      });
+    });
   };
+
+  const setStatus = (work: Work, status: WorkStatus) => {
+    saveWithUndo(work, workWithStatus(work, data.logs, status, nowIso()), `「${workStatusWord(work, status)}」にしました`);
+  };
+  const cancelWork = cancelling ? data.works.find((w) => w.id === cancelling && w.deletedAt === null) ?? null : null;
+  const cancelChoices = cancelWork ? cancelTarget(cancelWork, data.logs) : { logId: null };
+  /** 「視聴済みを取り消す」など。前の周の完走と感想は残す */
+  const cancelDone = (work: Work, chosen?: string | null) => {
+    // どの記録を取り消すか決められないときは、本人に選んでもらう
+    if (chosen === undefined && "choices" in cancelTarget(work, data.logs)) return setCancelling(work.id);
+    const r = cancelFinish(work, data.logs, nowIso(), chosen);
+    saveWithUndo(work, r.work, `「${workStatusWord(work, "active")}」に戻しました`, r.logs);
+  };
+  const again = (work: Work) => saveWithUndo(work, startAgain(work, nowIso(), data.logs.filter((l) => l.workId === work.id)), `${work.rounds + 1}周目を始めました（記録は残っています）`);
 
   const deleteWork = (work: Work) => {
     const now = nowIso();
@@ -290,13 +323,20 @@ export default function App() {
     onStepWithDate: (w: Work) => setSheet({ workId: w.id, log: null, newKind: "progress" }),
     onFinish: (w: Work) => setSheet({ workId: w.id, log: null, newKind: "view", finish: true }),
   };
-  const openRecord = (item: import("./TabViews").RecordItem) => {
+  const openRecord = (item: RecordItem) => {
     if (item.log) push({ kind: "log", workId: item.work.id, logId: item.log.id });
     else push({ kind: "detail", workId: item.work.id });
   };
 
+  /** 記録の入力を開く。続きものに足す記録は感想だけなので、回数に数えない。読書中の小説は読了の記録になる */
+  const openLog = (work: Work, kind: Log["kind"], finish = false) => {
+    const impression = kind === "view" && !finish && progressKindOf(work) !== "none";
+    setSheet({ workId: work.id, log: null, newKind: kind, finish, impression });
+  };
   const defaultMedium: Medium = "anime";
-  const openAdd = () => push({ kind: "pickMedium" });
+  const hasWorks = data.works.some((w) => w.deletedAt === null);
+  const openAdd = () => push({ kind: "add", registerOnly: !hasWorks });
+  const openRegister = () => push({ kind: "add", registerOnly: true });
 
   if (loadError) {
     return (
@@ -325,18 +365,18 @@ export default function App() {
       </header>
       <main className="content" key={tab} ref={contentRef}>
         {!loaded ? null : tab === "home" ? (
-          <HomeView data={data} handlers={handlers} onAdd={openAdd} onGoContinue={() => setTab("continue")} onGoCour={() => push({ kind: "cour" })} onGoRecords={() => setTab("records")} onOpenRecord={openRecord} enabledMedia={enabledMedia} onToggleMedium={toggleEnabledMedium} />
+          <HomeView data={data} handlers={handlers} onAdd={openRegister} onGoContinue={() => setTab("continue")} onGoCour={() => push({ kind: "cour" })} onGoRecords={() => setTab("records")} onOpenRecord={openRecord} enabledMedia={enabledMedia} onToggleMedium={toggleEnabledMedium} />
         ) : tab === "continue" ? (
-          <ContinueView data={data} handlers={handlers} onAdd={openAdd} enabledMedia={enabledMedia} />
+          <ContinueView data={data} handlers={handlers} onAdd={openRegister} enabledMedia={enabledMedia} />
         ) : tab === "purchase" ? (
           <PurchaseView data={data} today={today} enabledMedia={enabledMedia} handlers={{ onOpen: handlers.onOpen, onEditVolumes: (w) => push({ kind: "editor", workId: w.id, medium: w.medium, focusLatest: true }), onPickVolumes: pickVolumes, onSetStage: setStage }} />
         ) : tab === "records" ? (
-          <RecordsView onPeople={() => push({kind:"people"})} data={data} onOpen={openRecord} enabledMedia={enabledMedia} />
+          <RecordsView shelf={shelf} onShelf={setShelf} onPeople={() => push({kind:"people"})} data={data} onOpen={openRecord} onOpenWork={handlers.onOpen} enabledMedia={enabledMedia} />
         ) : (
           <SummaryView data={data} today={today} enabledMedia={enabledMedia} onOpen={handlers.onOpen} />
         )}
       </main>
-      <button type="button" className="fab" aria-label="作品を登録" onClick={openAdd}>
+      <button type="button" className="fab" aria-label={hasWorks ? "記録・作品を追加" : "作品を登録"} onClick={openAdd}>
         <Icon name="plus" size={26} />
       </button>
       <TabBar
@@ -456,28 +496,32 @@ export default function App() {
                 if (ok) showToast(`${r.works.length}作品に作者・完結した日を入れました（人物を${r.created.length}人追加）`);
               }}
               onRefreshExternal={async () => {
-                const n = await refreshExternal(data.works, true);
+                const n = await refreshExternal(data.works, data.logs, true);
                 showToast(n > 0 ? `${n}作品の情報を確かめました` : "AniListとつながった作品はありません");
               }}
             />
           );
-        if (o.kind === "pickMedium")
+        if (o.kind === "add")
           return (
-            <div key={key} className="sheet-backdrop" onClick={(e) => e.target === e.currentTarget && pop()}>
-              <div className="sheet" role="dialog" aria-label="何を登録しますか">
-                <div className="sheet-head">
-                  <button type="button" hidden data-dismiss onClick={pop} />
-                  <h2>何を登録しますか</h2>
-                </div>
-                <div className="medium-grid">
-                  {visibleMedia(enabledMedia).map((m) => (
-                    <button key={m} type="button" className="medium-btn" onClick={() => setStack((s) => [...s.slice(0, -1), { kind: "editor", workId: null, medium: m }])}>
-                      {MEDIUM_LABEL[m]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
+            <AddSheet
+              key={key}
+              media={visibleMedia(enabledMedia)}
+              title={o.title}
+              onRecord={o.registerOnly || o.title ? undefined : () => setStack((s) => [...s.slice(0, -1), { kind: "record" }])}
+              onRegister={(m) => setStack((s) => [...s.slice(0, -1), { kind: "editor", workId: null, medium: m, title: o.title }])}
+              onClose={pop}
+            />
+          );
+        if (o.kind === "record")
+          return (
+            <RecordPicker
+              key={key}
+              data={data}
+              today={today}
+              onBack={pop}
+              onRegister={(name) => push({ kind: "add", registerOnly: true, title: name })}
+              actions={{ onStep: (x) => step(x), onLog: openLog, onStartAgain: again, onFinishGame: (x) => { leavePicker(); setStatus(x, "done"); } }}
+            />
           );
         if (o.kind === "editor") {
           const w = o.workId ? workById(o.workId) : null;
@@ -489,6 +533,8 @@ export default function App() {
               today={today}
               data={data}
               pick={o.pick ?? null}
+              initialTitle={o.title}
+              onOpenExisting={(x) => setStack((s) => [...s.slice(0, -1), { kind: "detail", workId: x.id }])}
               focusLatest={o.focusLatest}
               media={visibleMedia(enabledMedia)}
               onCancel={pop}
@@ -496,6 +542,7 @@ export default function App() {
               onSave={async (work, firstLogs, created) => {
                 if (!await commit({ works: [work], logs: firstLogs, franchises: created.franchises, people: created.people })) return;
                 pop();
+                leavePicker();
                 showToast(w ? "保存しました" : `${work.title}を登録しました`);
               }}
             />
@@ -515,7 +562,7 @@ export default function App() {
               today={today}
               onBack={pop}
               onEdit={() => setSheet({ workId: w.id, log, newKind: log.kind })}
-              onAddLog={() => setSheet({ workId: w.id, log: null, newKind: "view" })}
+              onAddLog={() => openLog(w, "view", w.medium === "novel" && (w.status === "active" || w.status === "paused"))}
               onOpenWork={() => push({ kind: "detail", workId: w.id })}
               onOpenLog={(next) => setStack((current) => [...current.slice(0, -1), { kind: "log", workId: w.id, logId: next.id }])}
             />
@@ -528,6 +575,7 @@ export default function App() {
             key={key}
             work={w}
             logs={data.logs.filter((l) => l.workId === w.id && l.deletedAt === null)}
+            completions={effectiveCompletions(w, data.logs.filter((l) => l.workId === w.id))}
             franchise={w.franchiseId ? data.franchises.find((f) => f.id === w.franchiseId && f.deletedAt === null) ?? null : null}
             people={w.personIds.map((id) => data.people.find((p) => p.id === id && p.deletedAt === null)).filter((p): p is NonNullable<typeof p> => !!p)}
             onOpenFranchise={(f) => push({ kind: "franchise", id: f.id })}
@@ -544,25 +592,23 @@ export default function App() {
             onBack={pop}
             onEdit={() => push({ kind: "editor", workId: w.id, medium: w.medium })}
             onStep={(x) => step(x)}
-            onAddLog={(kind, finish) => setSheet({ workId: w.id, log: null, newKind: kind, finish })}
+            onAddLog={(kind, finish) => openLog(w, kind, finish)}
             onEditLog={(log) => push({ kind: "log", workId: w.id, logId: log.id })}
             onSetStatus={(s) => setStatus(w, s)}
+            onCancelDone={() => cancelDone(w)}
             onDelete={() => setConfirmDelete(w)}
             onPickVolumes={(mode) => pickVolumes(w, mode)}
             onToggleHomePick={() => toggleHomePick(w)}
             onNewVolume={() => newVolume(w)}
             onAddRerun={() => {
               // 済の作品なら2周目以降として最初から。済でなければ1周目のまま（今期のアニメと「現在」に出す）
-              const next = addCurrentRerun(w, today);
+              const next = addCurrentRerun(w, today, nowIso(), data.logs.filter((l) => l.workId === w.id));
               void commit({ works: [next] }).then((ok) => {
-                if (ok) showToast(next.rounds > w.rounds ? `今期の再放送を足しました（${next.rounds}周目）` : "今期の再放送を足しました", 5000, { label: "取り消す", onClick: () => commit({ works: [{ ...w, updatedAt: nowIso() }] }) });
+                if (ok) showToast(next.rounds > w.rounds ? `今期の再放送を足しました（${next.rounds}周目）` : "今期の再放送を足しました", 5000, { label: "取り消す", onClick: () => commit({ works: [undoWork(w, next, nowIso())] }) });
               });
             }}
             onSetCover={(change) => setCover(w, change)}
-            onStartAgain={() => {
-              commit({ works: [startAgain(w)] });
-              showToast(w.medium === "manga" ? "読みかけに戻しました（記録は残っています）" : "続きに戻しました（記録は残っています）", 4000, { label: "取り消す", onClick: () => commit({ works: [{ ...w, updatedAt: nowIso() }] }) });
-            }}
+            onStartAgain={() => again(w)}
           />
         );
       })}
@@ -575,18 +621,19 @@ export default function App() {
           log={sheet.log}
           today={today}
           newKind={sheet.newKind}
+          impression={sheet.impression}
           onClose={() => setSheet(null)}
           onSave={(log, photos, removedIds, created) => saveLog(sheetWork, log, sheet.log === null, sheet.finish === true, photos, removedIds, created)}
           onDelete={(log) => {
             void (async () => {
               const photos = (await Promise.all((log.photoIds ?? []).map((id) => getPhoto(id)))).filter((p): p is StoredPhoto => !!p);
-              const removed = { ...log, deletedAt: nowIso() };
-              const updated = afterView(sheetWork, data.logs, removed, false);
-              if (!await commit({ works: [{ ...updated, updatedAt: nowIso() }], logs: [removed] })) return;
+              const at = nowIso();
+              const updated = workAfterDelete(sheetWork, data.logs, log, at);
+              if (!await commit({ works: [updated], logs: [{ ...log, updatedAt: at, deletedAt: at }] })) return;
               for (const id of log.photoIds ?? []) await deletePhoto(id).catch(() => undefined);
               setSheet(null);
               if (top?.kind === "log" && top.logId === log.id) pop();
-              showToast("記録を削除しました", 5000, { label: "取り消す", onClick: () => { void (async () => { await putPhotos(photos); await commit({ works: [{ ...sheetWork, updatedAt: nowIso() }], logs: [log] }); })(); } });
+              showToast(updated.status !== sheetWork.status ? `記録を削除して、「${workStatusWord(updated, updated.status)}」に戻しました` : "記録を削除しました", 5000, { label: "取り消す", onClick: () => { void (async () => { await putPhotos(photos); const back = nowIso(); await commit({ works: [undoWork(sheetWork, updated, back)], logs: [{ ...log, updatedAt: back }] }); })(); } });
             })();
           }}
         />
@@ -602,6 +649,22 @@ export default function App() {
       )}
       {pendingTab && <ConfirmSheet title="入力を破棄" message="保存していない入力を破棄して一覧に戻りますか？"
         confirmLabel="破棄" danger onConfirm={() => showList(pendingTab)} onClose={() => setPendingTab(null)} />}
+      {cancelWork && "choices" in cancelChoices && (
+        <ChoiceSheet<string>
+          title="どの読了を取り消しますか？"
+          options={[
+            ...cancelChoices.choices.map((l) => ({
+              value: l.id,
+              label: l.datePrecision === "unknown" ? "日付不明" : formatLogDate(l.date, l.datePrecision, today),
+              description: [l.rating ? `★${l.rating}` : "", l.note.trim().slice(0, 40)].filter(Boolean).join("　") || "感想なし",
+            })),
+            { value: "", label: `記録は変えずに「${workStatusWord(cancelWork, "active")}」へ戻す` },
+          ]}
+          value={null}
+          onSelect={(id) => cancelDone(cancelWork, id || null)}
+          onClose={() => setCancelling(null)}
+        />
+      )}
       {removePerson && <ConfirmSheet
         title="人物を削除"
         message={`「${removePerson.name}」を人物一覧と関連付けから外します。作品・記録・写真は残ります。`}

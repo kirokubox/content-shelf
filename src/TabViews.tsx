@@ -1,25 +1,28 @@
 import { useListState } from "./navigation";
-import { showsCompletionRow } from "./viewLogic";
+import { buildRecordItems, finishText, timesText } from "./recordItems";
+import type { RecordItem } from "./recordItems";
+import { groupLogs } from "./completionLogic";
 import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { currentCourList, currentCourName, latestViaMap, subLabel, viaPlaceText } from "./courLogic";
 import { CoverImg } from "./CoverImg";
-import { MEDIUM_LABEL, doneWord, mediumTag, workStatusWord } from "./constants";
-import { formatDate, formatDateShort, formatLogDate, isoToDateKey } from "./dateUtils";
+import { MEDIUM_LABEL, UNIT_LABEL, doneWord, mediumTag, workStatusWord } from "./constants";
+import { formatDate, formatDateShort, formatLogDate } from "./dateUtils";
 import { Icon } from "./Icon";
 import { Screen, Stars } from "./Screen";
 import { summarize, weekLine } from "./summaryLogic";
-import type { DataSet, Log, Medium, Work } from "./types";
+import type { DataSet, Medium, Work } from "./types";
 import { MEDIA } from "./types";
 import { WorkCard } from "./WorkCard";
 import { visibleFilterMedia, visibleMedia } from "./mediaPrefs";
 import { MediumChips } from "./SummaryView";
-import { continueGroup, hasNext, homeTsundoku, continueChipWorks, isLoanManga, isTsundoku, isWeeklyManga, ownedGapSummary, unconsumedCount } from "./progressLogic";
+import { continueGroup, hasNext, homeTsundoku, continueChipWorks, isLoanManga, isTsundoku, isWeeklyManga, ownedGapSummary, positionLabel, progressKindOf, unconsumedCount } from "./progressLogic";
 import { upcomingByMedium } from "./expectLogic";
 import type { UpcomingItem } from "./expectLogic";
 import { countdownText, formatFuzzy, workExpect } from "./expectLogic";
 import { SortControl, useSortPref } from "./SortControl";
 import { ScrollHideBar } from "./ScrollHideBar";
-import { ChoiceSheet } from "./BottomSheet";
+import { BottomSheet, ChoiceSheet } from "./BottomSheet";
 import { NoWrap } from "./InlineUnits";
 import { RATING_FILTERS, RATING_FILTER_LABEL, RECORD_ORDERS, RECORD_ORDER_LABEL, defaultSortPref, recordOrderOf, recordOrderPref, effectivePref, lastLoggedMap, matchRatingFilter, sortByRating, sortItems, sortWorks } from "./sortLogic";
 import type { RatingFilter, RecordOrder } from "./sortLogic";
@@ -33,28 +36,13 @@ interface CardHandlers {
   onStepWithDate: (work: Work) => void;
 }
 
-/** 記録タブ・ホームの下段に出す1件（見た記録、または記録へ移った作品） */
-export interface RecordItem {
-  key: string;
-  date: string;
-  work: Work;
-  log: Log | null;
-}
-
-export function buildRecordItems(data: DataSet): RecordItem[] {
-  const works = new Map(data.works.filter((w) => w.deletedAt === null).map((w) => [w.id, w]));
-  const items: RecordItem[] = [];
-  for (const l of data.logs) {
-    if (l.deletedAt !== null || l.kind !== "view") continue;
-    const w = works.get(l.workId);
-    if (w) items.push({ key: `log-${l.id}`, date: l.date, work: w, log: l });
-  }
-  const withView = new Set(items.map((i) => i.work.id));
-  for (const w of works.values()) {
-    // 映画・小説のように見た記録があるものは記録の方で出す。続きもの（アニメ・マンガ）は完了した日で1件
-    if (showsCompletionRow(w) && w.completedAt && !withView.has(w.id)) items.push({ key: `done-${w.id}`, date: w.completedPrecision ? w.completedAt.slice(0, 10) : isoToDateKey(w.completedAt), work: w, log: null });
-  }
-  return items.sort((a, b) => b.date.localeCompare(a.date) || b.key.localeCompare(a.key));
+/** 記録の行の中身：感想・話や巻・題名と場所・最後まで見た印 */
+function recordText({ work, log, done, dateOnly }: RecordItem): string {
+  if (!log) return done ? finishText(work, done) : "";
+  const unit = UNIT_LABEL[progressKindOf(work)];
+  const position = log.issueDate ? `${formatDateShort(log.issueDate)}発売の号` : log.position === null ? "" : unit === "話" ? `第${log.position}話` : `${log.position}${unit || "回"}`;
+  const text = [log.impression ? "感想" : "", position, log.entryTitle, viaPlaceText(log)].filter(Boolean).join("　");
+  return [text, done && !dateOnly ? finishText(work, done) : ""].filter(Boolean).join("・") || doneWord(work.medium);
 }
 
 function Empty({ text, onAdd }: { text: string; onAdd?: () => void }) {
@@ -83,12 +71,13 @@ function RecordRow({ item, onOpen }: { item: RecordItem; onOpen: (item: RecordIt
           </span>
           <span className="list-sub">
             <span className="medium-tag">{mediumTag(work)}</span>
-            {log ? [log.entryTitle, viaPlaceText(log), log.position ? `${log.position}巻` : ""].filter(Boolean).join("　") || doneWord(work.medium) : workStatusWord(work, "done")}
+            {recordText(item)}
+            {item.dateOnly && <span className="date-only">完了日のみ</span>}
           </span>
           {log?.note && <span className="list-sub wrap note-excerpt">{log.note}</span>}
         </span>
         <span className="record-side">
-          <span className="list-sub">{formatLogDate(item.date, item.log ? item.log.datePrecision : item.work.completedPrecision, undefined, true)}</span>
+          <span className="list-sub">{formatLogDate(item.date, item.precision, undefined, true)}</span>
           {log?.rating ? <Stars value={log.rating} /> : null}
         </span>
       </button>
@@ -415,15 +404,109 @@ export function ContinueView({ data, handlers, onAdd, enabledMedia }: { data: Da
   );
 }
 
-export function RecordsView({ data, onOpen, enabledMedia, onPeople }: { onPeople: () => void; data: DataSet; onOpen: (item: RecordItem) => void; enabledMedia: Medium[] | null }) {
+export type Shelf = "records" | "works";
+
+/** 記録タブ：「記録」（見た・読んだ1回ずつ）と「作品」（登録した作品）を切り替える */
+export function RecordsView({ shelf, onShelf, ...props }: Omit<RecordsProps, "tabs"> & { shelf: Shelf; onShelf: (shelf: Shelf) => void; onOpenWork: (work: Work) => void }) {
+  const tabs = (
+    <div className="segmented shelf-tabs" role="tablist" aria-label="記録と作品の切り替え">
+      {([["records", "記録"], ["works", "作品"]] as const).map(([id, label]) => (
+        <button key={id} type="button" role="tab" aria-selected={shelf === id} className={`seg${shelf === id ? " on" : ""}`} onClick={() => onShelf(id)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+  return shelf === "records" ? <RecordList {...props} tabs={tabs} /> : <WorkShelf {...props} tabs={tabs} />;
+}
+
+interface RecordsProps {
+  /** 記録／作品の切り替え。種類の札と一緒に、画面の上に残す */
+  tabs: ReactNode;
+  onPeople: () => void;
+  data: DataSet;
+  onOpen: (item: RecordItem) => void;
+  enabledMedia: Medium[] | null;
+}
+
+/** 登録した作品の一覧（状態に関係なく全部） */
+function WorkShelf({ tabs, data, onOpenWork, enabledMedia, onPeople }: Omit<RecordsProps, "onOpen"> & { onOpenWork: (work: Work) => void }) {
+  const [mode, setMode] = useListState<"list" | "grid">("TabViews.WorkShelf.mode", "list");
+  const [medium, setMedium] = useListState<Medium | null>("TabViews.RecordsView.medium", null);
+  const [sortPref, setSortPref] = useSortPref("shelf-works");
+  const live = useMemo(() => data.works.filter((w) => w.deletedAt === null), [data.works]);
+  const byWork = useMemo(() => groupLogs(data.logs), [data.logs]);
+  const media = visibleFilterMedia(MEDIA.filter((m) => live.some((w) => w.medium === m)), enabledMedia);
+  const selected = medium !== null && media.includes(medium) ? medium : null;
+  const works = useMemo(() => sortWorks(live.filter((w) => selected === null || w.medium === selected), sortPref, {}), [live, selected, sortPref.key, sortPref.dir]);
+  if (live.length === 0) return <>{tabs}<Empty text="作品はまだありません。右下の＋から登録できます。" /></>;
+  return (
+    <>
+      <ScrollHideBar>
+        {tabs}
+        <MediumChips onPeople={onPeople} media={media} value={selected} onChange={setMedium} />
+      </ScrollHideBar>
+      <div className="records-tools">
+        <p className="muted small count-line">{works.length}作品</p>
+        <div className="records-right">
+          <SortControl scope="shelf-works" value={sortPref} onChange={setSortPref} />
+          <ModeButton mode={mode} onChange={setMode} />
+        </div>
+      </div>
+      {mode === "list" ? (
+        <section className="card list-card">
+          <ul className="list">
+            {works.map((w) => (
+              <li key={w.id}>
+                <button type="button" className="list-row" onClick={() => onOpenWork(w)}>
+                  <CoverImg work={w} className="cover-thumb record-cover" fallback="icon" />
+                  <span className="list-main">
+                    <span className="list-name">
+                      {w.title}
+                      {subLabel(w) && <span className="work-season"> {subLabel(w)}</span>}
+                    </span>
+                    <span className="list-sub">
+                      <span className="medium-tag">{mediumTag(w)}</span>
+                      {[workStatusWord(w, w.status), w.status === "done" || isWeeklyManga(w) ? "" : positionLabel(w), timesText(w, byWork.get(w.id) ?? [])].filter(Boolean).join("・")}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : (
+        <ul className="record-grid">
+          {works.map((w) => (
+            <li key={w.id}>
+              <button type="button" className="grid-tile" aria-label={w.title} onClick={() => onOpenWork(w)}>
+                <CoverImg work={w} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function ModeButton({ mode, onChange }: { mode: "list" | "grid"; onChange: (mode: "list" | "grid") => void }) {
+  return (
+    <button type="button" className="icon-btn" aria-label={mode === "list" ? "並べて表示" : "一覧で表示"} onClick={() => onChange(mode === "list" ? "grid" : "list")}>
+      <Icon name={mode === "list" ? "grid" : "list"} size={20} />
+    </button>
+  );
+}
+
+function RecordList({ tabs, data, onOpen, enabledMedia, onPeople }: RecordsProps) {
   const [mode, setMode] = useListState<"list" | "grid">("TabViews.RecordsView.mode", "list");
   const [medium, setMedium] = useListState<Medium | null>("TabViews.RecordsView.medium", null);
   const [year, setYear] = useListState<string | null>("TabViews.RecordsView.year", null);
-  const [yearOpen, setYearOpen] = useState(false);
+  const [withProgress, setWithProgress] = useListState("TabViews.RecordsView.progress", false);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [rating, setRating] = useListState<RatingFilter>("TabViews.RecordsView.rating", "all");
-  const [ratingOpen, setRatingOpen] = useState(false);
   const [orderOpen, setOrderOpen] = useState(false);
-  const built = useMemo(() => buildRecordItems(data), [data]);
+  const built = useMemo(() => buildRecordItems(data, withProgress), [data, withProgress]);
   // 並び順（v0.19.0）：記録日の新しい順・古い順。1行＝記録1回
   // v1.4.0：星が高い順（星が同じなら新しい順。星なしはいちばん下）。星は記録ごとの星
   const [sortPref, setSortPref] = useSortPref("records");
@@ -436,15 +519,20 @@ export function RecordsView({ data, onOpen, enabledMedia, onPeople }: { onPeople
   const media = visibleFilterMedia(availableMedia, enabledMedia);
   const selectedMedium = medium !== null && media.includes(medium) ? medium : null;
   const years = recordYears(all);
-  const yearLabel = year === "unknown" ? "日付不明" : year ? `${year}年` : "すべての年";
+  const yearLabel = (y: string) => (y === "unknown" ? "日付不明" : `${y}年`);
+  // 絞り込みの中身は、ボタンに出して見えるようにする
+  const active = [year ? yearLabel(year) : "", rating !== "all" ? RATING_FILTER_LABEL[rating] : "", withProgress ? "進捗も" : ""].filter(Boolean);
+  const clear = () => { setYear(null); setRating("all"); setWithProgress(false); };
   const items = all.filter((i) => (selectedMedium === null || i.work.medium === selectedMedium) && matchesRecordYear(i, year) && matchRatingFilter(i.log?.rating ?? null, rating));
-  if (all.length === 0) return <>
+  if (all.length === 0 && !withProgress && !data.logs.some((l) => l.deletedAt === null)) return <>
+    {tabs}
     <button type="button" className="chip people-link" onClick={onPeople}>人物 〉</button>
     <Empty text="記録はまだありません。作品に記録を追加すると、ここにたまります。" />
   </>;
   return (
     <>
       <ScrollHideBar>
+        {tabs}
         <MediumChips onPeople={onPeople} media={media} value={selectedMedium} onChange={setMedium} />
       </ScrollHideBar>
       <div className="records-tools">
@@ -464,40 +552,54 @@ export function RecordsView({ data, onOpen, enabledMedia, onPeople }: { onPeople
               onClose={() => setOrderOpen(false)}
             />
           )}
-          <button type="button" className={`chip mini sort-pick${rating !== "all" ? " on" : ""}`} aria-label={`星：${RATING_FILTER_LABEL[rating]}（押すと選ぶ）`} onClick={() => setRatingOpen(true)}>
-            {rating === "all" ? "星" : RATING_FILTER_LABEL[rating]}
+          <button type="button" className={`chip mini sort-pick filter-pick${active.length > 0 ? " on" : ""}`} aria-label={`絞り込み：${active.join("・") || "なし"}（押すと選ぶ）`} onClick={() => setFilterOpen(true)}>
+            <span>{active.join("・") || "絞り込み"}</span>
             <Icon name="chevron-down" size={14} />
           </button>
-          {ratingOpen && (
-            <ChoiceSheet<RatingFilter>
-              title="星"
-              options={RATING_FILTERS.map((f) => ({ value: f, label: f === "all" ? "すべて" : RATING_FILTER_LABEL[f] }))}
-              value={rating}
-              onSelect={setRating}
-              onClose={() => setRatingOpen(false)}
-            />
+          {filterOpen && (
+            <BottomSheet title="絞り込み" onClose={() => setFilterOpen(false)}>
+              <div className="filter-sheet">
+                <label className="toggle-row">
+                  <span className="toggle-text">
+                    進捗も表示
+                    <span className="field-hint">話・巻・号を進めた記録も並べる</span>
+                  </span>
+                  <input type="checkbox" checked={withProgress} onChange={(e) => setWithProgress(e.target.checked)} />
+                </label>
+                {(years.length > 1 || year !== null) && (
+                  <div className="field" role="group" aria-label="年">
+                    <span className="field-label">年</span>
+                    <div className="chips">
+                      {[null, ...new Set([...years, ...(year ? [year] : [])])].map((y) => (
+                        <button key={y ?? ""} type="button" className={`chip${year === y ? " on" : ""}`} aria-pressed={year === y} onClick={() => setYear(y)}>{y ? yearLabel(y) : "すべて"}</button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <div className="field" role="group" aria-label="星">
+                  <span className="field-label">星</span>
+                  <div className="chips">
+                    {RATING_FILTERS.map((f) => (
+                      <button key={f} type="button" className={`chip${rating === f ? " on" : ""}`} aria-pressed={rating === f} onClick={() => setRating(f)}>{f === "all" ? "すべて" : RATING_FILTER_LABEL[f]}</button>
+                    ))}
+                  </div>
+                </div>
+                <div className="sheet-actions">
+                  <button type="button" className="secondary-btn" disabled={active.length === 0} onClick={clear}>解除</button>
+                  <button type="button" className="primary-btn" onClick={() => setFilterOpen(false)}>{items.length}件を表示</button>
+                </div>
+              </div>
+            </BottomSheet>
           )}
-          {(years.length > 1 || year !== null) && (
-            <button type="button" className="chip mini sort-pick" aria-label={`年：${yearLabel}（押すと選ぶ）`} onClick={() => setYearOpen(true)}>
-              {year ? yearLabel : "年"}
-              <Icon name="chevron-down" size={14} />
-            </button>
-          )}
-          {yearOpen && (
-            <ChoiceSheet<string>
-              title="年"
-              options={[{ value: "", label: "すべての年" }, ...years.map((y) => ({ value: y, label: y === "unknown" ? "日付不明" : `${y}年` }))]}
-              value={year ?? ""}
-              onSelect={(v) => setYear(v || null)}
-              onClose={() => setYearOpen(false)}
-            />
-          )}
-          <button type="button" className="icon-btn" aria-label={mode === "list" ? "並べて表示" : "一覧で表示"} onClick={() => setMode(mode === "list" ? "grid" : "list")}>
-            <Icon name={mode === "list" ? "grid" : "list"} size={20} />
-          </button>
+          <ModeButton mode={mode} onChange={setMode} />
         </div>
       </div>
-      {mode === "list" ? (
+      {items.length === 0 ? (
+        <div className="empty">
+          <p>{active.length > 0 ? "条件に合う記録はありません。" : "この種類の記録はまだありません。話・巻を進めた記録は、絞り込みの「進捗も表示」で見られます。"}</p>
+          {active.length > 0 && <button type="button" className="secondary-btn" onClick={clear}>絞り込みを解除</button>}
+        </div>
+      ) : mode === "list" ? (
         <section className="card list-card">
           <ul className="list">
             {items.map((r) => (
@@ -511,7 +613,7 @@ export function RecordsView({ data, onOpen, enabledMedia, onPeople }: { onPeople
             <li key={r.key}>
               <button type="button" className="grid-tile" onClick={() => onOpen(r)}>
                 <CoverImg work={r.work} />
-                <span className="tile-date">{formatLogDate(r.date, r.log ? r.log.datePrecision : r.work.completedPrecision, undefined, true)}</span>
+                <span className="tile-date">{formatLogDate(r.date, r.precision, undefined, true)}</span>
               </button>
             </li>
           ))}

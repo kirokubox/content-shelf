@@ -3,15 +3,17 @@ import { ConfirmSheet } from "./BottomSheet";
 import { CoverImg } from "./CoverImg";
 import { CoverSetSheet } from "./CoverSheets";
 import type { CoverChange } from "./CoverSheets";
-import { CLEAR_LABEL, PURCHASE_STAGE_LABEL, UNIT_LABEL, accessText, expectLabel, purchaseFormatText, WEEKDAY_LABEL, doneWord, hasOngoingStatus, mediumTag, workPeopleLabel, workStateWord, workStatusWord } from "./constants";
+import { CLEAR_LABEL, PURCHASE_STAGE_LABEL, UNIT_LABEL, accessText, expectLabel, purchaseFormatText, WEEKDAY_LABEL, doneWord, hasOngoingStatus, isReading, mediumTag, workPeopleLabel, workStateWord, workStatusWord } from "./constants";
 import { canAddCurrentRerun, formatCour, subLabel, viaPlaceText } from "./courLogic";
-import { formatDate, formatDateShort, formatLogDate, isoToDateKey, weekdayOf } from "./dateUtils";
+import { formatDate, formatDateShort, formatLogDate, weekdayOf } from "./dateUtils";
 import { Icon } from "./Icon";
 import { LogPhotos } from "./LogPhotos";
 import { availableCount, canStepNow, isTsundoku, isWaitingForNewVolume, latestLabel, isWeeklyManga, ownedGapSummary, ownedVolumesText, progressKindOf, roundsLabel, unconsumedCount } from "./progressLogic";
 import { formatFuzzy, workExpect } from "./expectLogic";
 import { InlineUnits, NoWrap } from "./InlineUnits";
 import { unboughtVolumes, volumesText } from "./purchaseLogic";
+import type { EffectiveCompletion } from "./completionLogic";
+import { finishText } from "./recordItems";
 import { MoreMenu, Screen, Stars } from "./Screen";
 import type { Franchise, Log, Person, Work, WorkStatus } from "./types";
 import { rangesDetailText, rangesText } from "./WorkEditor";
@@ -23,6 +25,8 @@ const PLACE_LABEL = { home: "自宅", parents_home: "実家", both: "自宅と�
 interface Props {
   work: Work;
   logs: Log[];
+  /** 最後まで見た・読んだ1回ずつ（映画・小説などは記録そのもの） */
+  completions: EffectiveCompletion[];
   franchise: Franchise | null;
   people: Person[];
   onOpenFranchise: (f: Franchise) => void;
@@ -38,6 +42,8 @@ interface Props {
   onAddLog: (kind: Log["kind"], finish?: boolean) => void;
   onEditLog: (log: Log) => void;
   onSetStatus: (status: WorkStatus) => void;
+  /** 直近の完走だけを取り消して、進行中へ戻す */
+  onCancelDone: () => void;
   onDelete: () => void;
   /** マンガの巻を選んで「買った」「予約した」 */
   onPickVolumes: (mode: "buy" | "reserve") => void;
@@ -69,7 +75,7 @@ function Facts({ items }: { items: FactItem[] }) {
   );
 }
 
-export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onOpenPerson, linkedWorks, onOpenWork, today, onBack, onEdit, onStep, onAddLog, onEditLog, onSetStatus, onDelete, onPickVolumes, onToggleHomePick, onNewVolume, onStartAgain, onAddRerun, onSetCover }: Props) {
+export function WorkDetail({ work, logs, completions, franchise, people, onOpenFranchise, onOpenPerson, linkedWorks, onOpenWork, today, onBack, onEdit, onStep, onAddLog, onEditLog, onSetStatus, onCancelDone, onDelete, onPickVolumes, onToggleHomePick, onNewVolume, onStartAgain, onAddRerun, onSetCover }: Props) {
   const unbought = unboughtVolumes(work);
   const gaps = ownedGapSummary(work);
   const [menu, setMenu] = useState(false);
@@ -98,14 +104,21 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
   const photoEntries = newestFirst.flatMap((log) => (log.photoIds ?? []).map((id) => ({ id, log })));
   const statusItems: { label: string; onClick: () => void; danger?: boolean }[] = [];
   if (kind !== "none") {
-    if (work.status === "done") statusItems.push({ label: work.medium === "manga" ? "再読" : "再視聴", onClick: onStartAgain });
-    if (work.status !== "active") statusItems.push({ label: work.status === "done" ? "再開" : "進行中", onClick: () => onSetStatus("active") });
+    if (work.status === "done") {
+      statusItems.push({ label: isReading(work.medium) ? "再読" : "再視聴", onClick: onStartAgain });
+      statusItems.push({ label: isReading(work.medium) ? "読了を取り消す" : "視聴済みを取り消す", onClick: onCancelDone });
+    } else if (work.status !== "active") statusItems.push({ label: "進行中", onClick: () => onSetStatus("active") });
     if (work.status === "active") statusItems.push({ label: "中断", onClick: () => onSetStatus("paused") });
-    if (work.status !== "done") statusItems.push({ label: work.medium === "manga" ? "読了" : "視聴済", onClick: () => onSetStatus("done") });
+    if (work.status !== "done") statusItems.push({ label: isReading(work.medium) ? "読了" : "視聴済", onClick: () => onSetStatus("done") });
   } else if (hasOngoingStatus(work.medium)) {
     // ゲーム・小説は続きを数えないが、途中（プレイ中・読書中）と中断を持つ
     for (const s of ["active", "paused", "done", "wish"] as const) {
       if (work.status === s) continue;
+      if (work.status === "done" && s === "active") {
+        statusItems.push({ label: work.medium === "novel" ? "再読" : "再プレイ", onClick: onStartAgain });
+        statusItems.push({ label: work.medium === "novel" ? "読了を取り消す" : "クリア済みを取り消す", onClick: onCancelDone });
+        continue;
+      }
       // 小説を読み終えたら、状態だけ変えずに記録（読んだ日・星・感想）の入力を開く
       if (s === "done" && work.medium === "novel") statusItems.push({ label: "読了", onClick: () => onAddLog("view", true) });
       else statusItems.push({ label: workStatusWord(work, s), onClick: () => onSetStatus(s) });
@@ -134,7 +147,8 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
   const showCours = work.cours.length > 0;
   // 週刊誌：記録の並びを年ごとに区切る（データは変えない）
   const yearOf = (l: Log) => l.datePrecision === "unknown" ? "日付不明" : l.date.slice(0, 4);
-  const doneAt = kind !== "none" && work.status === "done" && work.completedAt ? work.completedAt : null;
+  const doneAt = [...new Set(completions.map((c) => c.precision === "unknown" ? "日付不明" : formatLogDate(c.date, c.precision, today)))].join("、");
+  const finishedBy = new Map(completions.filter((c) => c.logId !== null).map((c) => [c.logId, c]));
   const hasWorkFacts = Boolean(schedule || work.airSlot || work.workState || expect || work.partLabel || showCours || work.access || work.edition || work.platform || work.clearLevel || doneAt || (work.medium === "live" && work.price !== null));
   const priceText = work.price !== null ? `${work.price.toLocaleString("ja-JP")}円` : null;
   const priceLabel = work.purchase.stage === "owned" ? "買った価格" : work.purchase.stage === "none" ? "価格" : "予定の価格";
@@ -275,7 +289,7 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
               { label: "版", value: work.edition },
               { label: "ハード", value: work.platform },
               { label: "どこまで", value: work.clearLevel ? CLEAR_LABEL[work.clearLevel] : null },
-              { label: work.medium === "manga" ? "読み終えた日" : "見終えた日", value: doneAt ? formatDate(isoToDateKey(doneAt), today) : null },
+              { label: isReading(work.medium) ? "読み終えた日" : work.medium === "game" ? "クリアした日" : "見終えた日", value: doneAt },
             ]}
           />
         </div>
@@ -372,6 +386,7 @@ export function WorkDetail({ work, logs, franchise, people, onOpenFranchise, onO
                       {l.position ? `　第${l.position}${unit || "回"}` : ""}
                       {l.issueDate ? `　${formatDateShort(l.issueDate)}発売の号` : ""}
                     </span>
+                    {(l.impression || finishedBy.has(l.id)) && <span className="list-sub">{[l.impression ? "感想" : "", finishedBy.has(l.id) ? finishText(work, finishedBy.get(l.id)!) : ""].filter(Boolean).join("・")}</span>}
                     {l.entryTitle && <span className="list-sub wrap">{l.entryTitle}</span>}
                     {viaPlaceText(l) && <span className="list-sub">{viaPlaceText(l)}</span>}
                     {l.note && <span className="list-sub wrap note-excerpt">{l.note}</span>}

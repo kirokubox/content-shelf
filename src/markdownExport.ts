@@ -6,22 +6,27 @@ const exportWorkState = (word: string) => ({ 既刊: "発売済", 公開: "公�
 import { fuzzyKey, workExpect } from "./expectLogic.js";
 import { volumeList, volumesText } from "./purchaseLogic.js";
 import { subLabel } from "./courLogic.js";
+import { completionMode, effectiveCompletions, groupLogs } from "./completionLogic.js";
 import { isoToDateKey } from "./dateUtils.js";
 import { logInRange } from "./exportRange.js";
 import { personNames } from "./linkLogic.js";
 import { progressKindOf, roundsLabel } from "./progressLogic.js";
-import type { DataSet, Log, Work } from "./types.js";
+import type { DataSet, DatePrecision, Log, Work } from "./types.js";
 import { MEDIA } from "./types.js";
 
 function stars(n: number | null): string {
   return n ? `★${n}` : "";
 }
 
+function dateText(date: string, precision: DatePrecision | undefined): string {
+  return precision === "unknown" ? "日付不明" : precision === "year" ? date.slice(0, 4) : precision === "month" ? date.slice(0, 7) : date;
+}
+
 function logLine(work: Work, l: Log, data: DataSet): string {
   const kind = progressKindOf(work);
   const what = l.position ? (kind === "episode" ? `第${l.position}話` : `${l.position}巻`) : l.issueDate ? `${l.issueDate}発売の号` : "";
-  const date = l.datePrecision === "unknown" ? "日付不明" : l.datePrecision === "year" ? l.date.slice(0, 4) : l.datePrecision === "month" ? l.date.slice(0, 7) : l.date;
-  const via = l.via ? LOG_VIA_LABEL[l.via] : "";
+  const date = dateText(l.date, l.datePrecision);
+  const via = l.impression ? "感想" : l.via ? LOG_VIA_LABEL[l.via] : "";
   // 視聴手段と場所が同じ言葉（配信など）のときは1回だけ
   const parts = [date, what, l.entryTitle, personNames(data, l.personIds ?? []).join("、"), via, l.place && l.place !== via ? l.place : "", stars(l.rating)].filter(Boolean).join("　");
   const note = l.note ? `\n    - ${l.note.replace(/\n+/g, "\n      ")}` : "";
@@ -30,6 +35,7 @@ function logLine(work: Work, l: Log, data: DataSet): string {
 
 /** from〜to（YYYY-MM-DD、どちらも含む）の記録だけにするときは range を渡す。label は見出しに出す期間の名前 */
 export function buildMarkdown(data: DataSet, exportedAt: string, range?: { from: string; to: string; label?: string }): string {
+  const every = groupLogs(data.logs);
   const logsByWork = new Map<string, Log[]>();
   for (const l of data.logs) {
     if (l.deletedAt !== null) continue;
@@ -66,7 +72,10 @@ export function buildMarkdown(data: DataSet, exportedAt: string, range?: { from:
       const expect = workExpect(w);
       if (expect) head.push(`${expectLabel(w.medium)}：${fuzzyKey(expect)}`);
       if (w.progress) head.push(progressKindOf(w) === "episode" ? `第${w.progress}話まで` : `${w.progress}巻まで`);
-      if (w.status === "done" && w.completedAt) head.push(`記録へ ${isoToDateKey(w.completedAt)}`);
+      // 最後まで見た・読んだ日（続きものなど。映画・小説は下の記録1件が1回）
+      const done = effectiveCompletions(w, every.get(w.id) ?? []);
+      if (done.length > 0) head.push(`記録へ ${done.map((c) => dateText(c.date, c.precision)).join("、")}`);
+      else if (w.status === "done" && w.completedAt && completionMode(w.medium) !== "history") head.push(`記録へ ${w.completedPrecision ? dateText(w.completedAt.slice(0, 10), w.completedPrecision) : isoToDateKey(w.completedAt)}`);
       lines.push(`- ${head.join("｜")}`);
       if (fr) lines.push(`  - 親作品：${fr}`);
       const reserved = volumeList(w.owned?.reserved);

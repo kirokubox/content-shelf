@@ -1,19 +1,18 @@
 import { LOG_VIA_LABEL, accessText } from "./constants.js";
 import { courSearchText } from "./courLogic.js";
-import type { DataSet, Franchise, Log, Person, Work } from "./types.js";
+import type { DataSet, DatePrecision, Franchise, Log, Person, Work } from "./types.js";
 
 /** 記録日の年候補。日付不明の内部値 1900 は画面に出さない。 */
-export function recordYears(items: readonly { date: string; log: Pick<Log, "datePrecision"> | null; work?: Pick<Work, "completedPrecision"> }[]): string[] {
-  const known = items.filter((item) => (item.log ? item.log.datePrecision : item.work?.completedPrecision) !== "unknown").map((item) => item.date.slice(0, 4));
-  const years = [...new Set(known)].sort().reverse();
-  if (items.some((item) => (item.log ? item.log.datePrecision : item.work?.completedPrecision) === "unknown")) years.push("unknown");
+export function recordYears(items: readonly { date: string; precision: DatePrecision }[]): string[] {
+  const years = [...new Set(items.filter((item) => item.precision !== "unknown").map((item) => item.date.slice(0, 4)))].sort().reverse();
+  if (items.some((item) => item.precision === "unknown")) years.push("unknown");
   return years;
 }
 
-export function matchesRecordYear(item: { date: string; log: Pick<Log, "datePrecision"> | null; work?: Pick<Work, "completedPrecision"> }, year: string | null): boolean {
+export function matchesRecordYear(item: { date: string; precision: DatePrecision }, year: string | null): boolean {
   if (year === null) return true;
-  if (year === "unknown") return (item.log ? item.log.datePrecision : item.work?.completedPrecision) === "unknown";
-  return (item.log ? item.log.datePrecision : item.work?.completedPrecision) !== "unknown" && item.date.startsWith(year);
+  if (year === "unknown") return item.precision === "unknown";
+  return item.precision !== "unknown" && item.date.startsWith(year);
 }
 
 /** ひらがな・カタカナ・全角半角・大文字小文字の違いを無視して比べる */
@@ -76,6 +75,25 @@ export function searchMine(data: DataSet, query: string): SearchHit[] {
     if (self || logs.length > 0) hits.push({ work: w, logs });
   }
   return hits.sort((a, b) => b.work.touchedAt.localeCompare(a.work.touchedAt));
+}
+
+/** 「記録を追加」で探すとき：題名の一致（完全・前方・途中）→ 読み → 人物・企画名・感想などの一致。同じなら最後に触った順 */
+export function searchToRecord(data: DataSet, query: string): SearchHit[] {
+  const q = normalize(query);
+  const rank = (w: Work) => {
+    const title = normalize(w.title);
+    if (title === q) return 0;
+    if (title.startsWith(q)) return 1;
+    if (title.includes(q)) return 2;
+    return normalize(w.kana).includes(q) ? 3 : 4;
+  };
+  return searchMine(data, query).map((hit) => ({ hit, r: rank(hit.work) })).sort((a, b) => a.r - b.r).map((x) => x.hit);
+}
+
+/** 同じ種類・同じ題名の登録済みの作品（期・巻が違うものも含む）。登録は止めず、知らせるだけ */
+export function sameTitleWorks(works: readonly Work[], work: Pick<Work, "id" | "medium" | "title">): Work[] {
+  const t = normalize(work.title);
+  return t ? works.filter((w) => w.deletedAt === null && w.id !== work.id && w.medium === work.medium && normalize(w.title) === t) : [];
 }
 
 export function searchPeople(data: DataSet, query: string): Person[] {

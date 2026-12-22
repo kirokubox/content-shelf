@@ -24,7 +24,7 @@ interface Props {
 
 export function LogDetail({ work, guests, log, logs, today, onBack, onEdit, onAddLog, onOpenWork, onOpenLog }: Props) {
   const kind = progressKindOf(work);
-  const position = log.position !== null ? `第${log.position}${UNIT_LABEL[kind] || "回"}` : "";
+  const position = log.position !== null ? (kind === "volume" ? `${log.position}巻` : `第${log.position}${UNIT_LABEL[kind] || "回"}`) : "";
   const reader = readerPosition(logs, work.id, log.id);
   return (
     <Screen
@@ -63,6 +63,7 @@ export function LogDetail({ work, guests, log, logs, today, onBack, onEdit, onAd
         )}
         <div className="log-reader-meta">
           <strong>{formatLogDate(log.date, log.datePrecision, today)}</strong>
+          {log.impression && <span>感想</span>}
           {position && <span>{position}</span>}
           {log.issueDate && <span>{formatDateShort(log.issueDate)}発売の号</span>}
           {viaPlaceParts(log).map((t) => <span key={t}>{t}</span>)}

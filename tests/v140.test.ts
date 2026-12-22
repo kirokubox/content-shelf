@@ -80,7 +80,7 @@ test("ホームの今週の1行：集計の週と同じ数え方。記録が無�
     newLog({ workId: novel.id, kind: "view", date: "2026-12-02" }, NOW),
   ];
   const data = { franchises: [], people: [], works: [anime, novel], logs };
-  assert.equal(weekLine(summarize(data, "week", "2026-12-02"), (m) => MEDIUM_LABEL[m]), "アニメ2話・小説1冊");
+  assert.equal(weekLine(summarize(data, "week", "2026-12-02"), (m) => MEDIUM_LABEL[m]), "アニメ2回・小説1冊");
   assert.equal(weekLine(summarize({ ...data, logs: [] }, "week", "2026-12-02"), (m) => MEDIUM_LABEL[m]), "");
 });
 

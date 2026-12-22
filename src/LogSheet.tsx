@@ -29,15 +29,18 @@ interface Props {
   today: string;
   /** 新しい記録の種類（＋1の長押しなら progress） */
   newKind: Log["kind"];
+  /** 新しい記録が感想だけか（続きものの「感想を追加」）。鑑賞・進捗・最後までに数えない */
+  impression?: boolean;
   onClose: () => void;
   onSave: (log: Log, photos: StoredPhoto[], removedIds: string[], created: Person[]) => Promise<boolean>;
   onDelete?: (log: Log) => void;
 }
 
 /** 記録1件の入力・編集（日付・第何話・感想・星・場所） */
-export function LogSheet({ work, people, logs, log, today, newKind, onClose, onSave, onDelete }: Props) {
+export function LogSheet({ work, people, logs, log, today, newKind, impression = false, onClose, onSave, onDelete }: Props) {
   const kind = progressKindOf(work);
   const isProgress = (log?.kind ?? newKind) === "progress";
+  const noteOnly = log ? log.impression === true : impression;
   const defaultPosition = isProgress && (kind === "episode" || kind === "volume") ? String((work.progress ?? 0) + 1) : "";
   const initialPrecision: DatePrecision = log?.datePrecision ?? "day";
   const [precision, setPrecision] = useState<DatePrecision>(initialPrecision);
@@ -49,9 +52,9 @@ export function LogSheet({ work, people, logs, log, today, newKind, onClose, onS
   const showPeople = isListeningOrChannel(work.medium) || !!log?.personIds?.length;
   const [entryTitle, setEntryTitle] = useState(log?.entryTitle ?? "");
   const [place, setPlace] = useState(log?.place ?? "");
-  const [via, setVia] = useState<LogVia | null>(() => (log ? log.via : hasVia(work.medium) ? defaultVia(work, logs, today) : null));
+  const [via, setVia] = useState<LogVia | null>(() => (log ? log.via : hasVia(work.medium) && !impression ? defaultVia(work, logs, today) : null));
   const [error, setError] = useState("");
-  const [base] = useState(() => log ?? newLog({ workId: work.id, kind: newKind, date: today }, nowIso()));
+  const [base] = useState(() => log ?? newLog({ workId: work.id, kind: newKind, date: today, ...(impression ? { impression: true } : {}) }, nowIso()));
   const [photoIds, setPhotoIds] = useState<string[]>(log?.photoIds ?? []);
   const [newPhotos, setNewPhotos] = useState<StoredPhoto[]>([]);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -109,7 +112,7 @@ export function LogSheet({ work, people, logs, log, today, newKind, onClose, onS
     if (!ok) setError("写真か記録を保存できませんでした。もう一度お試しください");
   };
 
-  const title = log ? "記録を編集" : isProgress ? `${work.title}：日付を選んで記録` : `${doneWord(work.medium)}記録を追加`;
+  const title = log ? "記録を編集" : isProgress ? `${work.title}：日付を選んで記録` : noteOnly ? "感想を追加" : `${doneWord(work.medium)}記録を追加`;
   const draft = JSON.stringify({ precision, dateText, position, note, rating, place, entryTitle, guests: recordPeople.pending, via, photoIds });
   if (initialDraft.current === null) initialDraft.current = draft;
   const tryClose = () => typed.current && draft !== initialDraft.current ? setDiscardOpen(true) : onClose();
@@ -124,18 +127,18 @@ export function LogSheet({ work, people, logs, log, today, newKind, onClose, onS
               <span className="field-label">{kind === "episode" ? "第何話" : "何巻"}</span>
               <input className="text-input" inputMode="numeric" value={position} onChange={(e) => setPosition(e.target.value)} />
             </label>
-          ) : !isProgress && hasPlace(work.medium) && work.medium !== "movie" ? (
+          ) : !isProgress && !noteOnly && hasPlace(work.medium) && work.medium !== "movie" ? (
             <PlaceField medium={work.medium} value={place} onChange={onPlace} />
           ) : <span />}
         </div>
         {!isProgress && <EntryTitle work={work} logs={logs} value={entryTitle} onChange={setEntryTitle} />}
         {showPeople && <RecordPeople field={recordPeople} people={people} />}
         {!isProgress && work.medium === "movie" && <PlaceField medium="movie" value={place} onChange={onPlace} />}
-        {hasVia(work.medium) && work.medium === "manga" && (
+        {!noteOnly && hasVia(work.medium) && work.medium === "manga" && (
           // マンガは3つ（所持・連載・借り読み）なので横並びで選ぶ（v1.0.0 は4つ）。選んだものをもう一度押すと外す
           <SegRow label={viaFieldLabel(work.medium)} value={via} choices={viaChoicesOf(work.medium).map((v) => ({ value: v as LogVia | null, label: LOG_VIA_LABEL[v] }))} onChange={setVia} clearValue={null} />
         )}
-        {hasVia(work.medium) && work.medium !== "manga" && (
+        {!noteOnly && hasVia(work.medium) && work.medium !== "manga" && (
           <label className="field">
             <span className="field-label">{viaFieldLabel(work.medium)}</span>
             <select className="text-input" value={via ?? ""} onChange={(e) => setVia((e.target.value || null) as LogVia | null)}>

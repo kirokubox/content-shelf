@@ -57,6 +57,7 @@ export type SortScope =
   | "purchase-owned"
   | "relation"
   | "records"
+  | "shelf-works"
   | "work-logs"
   | "cour";
 
@@ -70,6 +71,7 @@ export const SORT_OPTIONS: Record<SortScope, readonly SortKey[]> = {
   "purchase-owned": ["touched", "title", "author", "released"],
   relation: ["logged", "title"],
   records: ["logged", "rating"],
+  "shelf-works": ["touched", "title"],
   "work-logs": ["logged"],
   cour: ["airslot", "title"],
 };

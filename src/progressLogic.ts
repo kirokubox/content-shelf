@@ -1,6 +1,8 @@
 // 続きの計算：放送済み・既刊・未消化、＋1、記録への自動切り替え。
 // 外部情報なしで動く（仕様181 §5.1）。かぞえ帳の「毎週たまる」と同じ考え方。
 import { PROGRESS_KIND } from "./constants.js";
+import { complete, finishNow, keepCompletion, roundEntry } from "./completionLogic.js";
+import type { Finish } from "./completionLogic.js";
 import { addDays, nowIso } from "./dateUtils.js";
 import { addCour, courPeriodOf, currentRerun, hasCourIn } from "./courLogic.js";
 import type { DigitalStore, Log, LogVia, ProgressKind, RangeMedium, VolumeRange, WeeklySchedule, Work } from "./types.js";
@@ -68,12 +70,23 @@ export function isFullyConsumed(work: Work): boolean {
   return work.progress >= work.total;
 }
 
-/** 状態を自動で直す：進行中・休止中で全部見終わっていたら記録へ。逆に記録中なのに続きが残っていたら進行中へ戻す */
-export function withAutoStatus(work: Work, now: string = nowIso()): Work {
-  if ((work.status === "active" || work.status === "paused") && isFullyConsumed(work)) {
-    return { ...work, status: "done", completedAt: work.completedAt ?? now };
-  }
-  return work;
+/** 今の位置まで進めた、いちばん新しい記録（前の周の完走につながった記録は除く） */
+export function lastProgressLog(work: Work, logs: readonly Log[]): Log | null {
+  const past = new Set((work.completions ?? []).filter((c) => c.round !== work.rounds).map((c) => c.logId));
+  return logs
+    .filter((l) => l.workId === work.id && l.deletedAt === null && l.kind === "progress" && l.position !== null && l.position === work.progress && !past.has(l.id))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))[0] ?? null;
+}
+
+/**
+ * 進行中・休止中で全部見終わっていたら済にする。by＝最後まで進めた記録（完走の日になる。無ければ今日）。
+ * 本人が「視聴済みを取り消す」をしたあとは、その後に進めるまで自動で済に戻さない
+ */
+export function withAutoStatus(work: Work, now: string = nowIso(), by: Finish | null = null): Work {
+  if ((work.status !== "active" && work.status !== "paused") || !isFullyConsumed(work)) return work;
+  const cancelledAt = roundEntry(work)?.deletedAt;
+  if (cancelledAt && !(by?.at && by.at >= cancelledAt)) return work;
+  return complete(work, by ?? finishNow(now), now);
 }
 
 /** 週刊誌の次に読む号（today までに出ているもの）。無ければ null */
@@ -98,9 +111,9 @@ export interface StepResult {
 
 /**
  * ＋1（次の話・次の号・次の巻）。進められないときは null と理由。
- * date は楽しんだ日（長押しで選んだ日。普段は今日）。
+ * date は楽しんだ日（長押しで選んだ日。普段は今日）。logId は作る記録の id（最後まで進んだら完走とつなぐ）
  */
-export function stepForward(work: Work, date: string, today: string, now: string = nowIso()): StepResult | { error: string } {
+export function stepForward(work: Work, date: string, today: string, now: string = nowIso(), logId: string | null = null): StepResult | { error: string } {
   const kind = progressKindOf(work);
   const base = { ...work, touchedAt: now, updatedAt: now, status: work.status === "wish" || work.status === "paused" ? "active" as const : work.status };
   if (kind === "issue") {
@@ -114,7 +127,7 @@ export function stepForward(work: Work, date: string, today: string, now: string
   if (kind === "none") return { error: "この作品は続きを数えません" };
   const position = (work.progress ?? 0) + 1;
   if (work.total !== null && position > work.total) return { error: "最後まで進んでいます" };
-  const updated = withAutoStatus({ ...base, progress: position }, now);
+  const updated = withAutoStatus({ ...base, progress: position }, now, { date, precision: "day", logId, at: now });
   return { work: updated, log: { workId: work.id, kind: "progress", date, position, issueDate: null } };
 }
 
@@ -319,16 +332,17 @@ export function hasNext(work: Work, today: string): boolean {
  * 今期の再放送の印をつける（v0.17.0）。すでに済（見終えた）の作品なら、2周目以降として最初から（周回数を1つ増やす）。
  * 済でなければ1周目のまま、予定・中断は進行中にする（今期のアニメと「現在」に出すため）
  */
-export function addCurrentRerun(work: Work, today: string, now: string = nowIso()): Work {
+export function addCurrentRerun(work: Work, today: string, now: string = nowIso(), logs: readonly Log[] = []): Work {
   const cours = addCour(work.cours, currentRerun(today));
   const finishedBefore = work.status === "done" || work.completedAt !== null;
-  if (finishedBefore) return { ...startAgain(work, now), cours };
+  if (finishedBefore) return { ...startAgain(work, now, logs), cours };
   return { ...work, cours, status: "active", updatedAt: now, touchedAt: now };
 }
 
-/** 再読・再視聴：記録はそのまま、位置を最初に戻して進行中へ */
-export function startAgain(work: Work, now: string = nowIso()): Work {
-  return { ...work, status: "active", progress: null, rounds: Math.max(1, work.rounds) + 1, completedAt: null, touchedAt: now, updatedAt: now };
+/** 再読・再視聴・再プレイ：記録と今までの完走はそのまま、位置を最初に戻して進行中へ。logs はこの作品の記録 */
+export function startAgain(work: Work, now: string = nowIso(), logs: readonly Log[] = []): Work {
+  const kept = keepCompletion(work, logs, now);
+  return { ...kept, status: "active", progress: null, rounds: Math.max(1, work.rounds) + 1, clearLevel: work.clearLevel === "partway" ? null : work.clearLevel, completedAt: null, completedPrecision: undefined, finishedBy: undefined, touchedAt: now, updatedAt: now };
 }
 
 /** 文字列から決まる 0 以上の整数（日替わりの選び方に使う。同じ日なら同じ値） */

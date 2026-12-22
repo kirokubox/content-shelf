@@ -4,9 +4,9 @@ import { matchesRecordYear, parseRecentSearches, recordYears, rememberRecentSear
 
 test("日付不明の記録は1900年にせず、専用の絞り込みに出す", () => {
   const items = [
-    { date: "2026-05-01", log: { datePrecision: "day" as const } },
-    { date: "2025-01-01", log: { datePrecision: "year" as const } },
-    { date: "1900-01-01", log: { datePrecision: "unknown" as const } },
+    { date: "2026-05-01", precision: "day" as const },
+    { date: "2025-01-01", precision: "year" as const },
+    { date: "1900-01-01", precision: "unknown" as const },
   ];
   assert.deepEqual(recordYears(items), ["2026", "2025", "unknown"]);
   assert.deepEqual(recordYears(items.slice(0, 2)), ["2026", "2025"]);

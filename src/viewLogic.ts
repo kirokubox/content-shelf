@@ -20,6 +20,8 @@ export function withViewDate(work: Work, first: Log): Work {
 }
 
 export function afterView(work: Work, logs: Log[], change: Log, adding: boolean, finish = false): Work {
+  // 連載マンガの「読了（記録を書く）」：巻を数えない読み方なので、書いた記録の日で読了にする（v1.9.1）
+  if (change.kind === "view" && adding && finish && work.medium === "manga" && work.status !== "done") return withViewDate({ ...work, status: "done" }, change);
   if (change.kind !== "view" || PROGRESS_KIND[work.medium] !== "none" || work.medium === "game") return work;
   const previous = firstView(logs, work.id);
   const first = firstView([...logs.filter(l => l.id !== change.id), change], work.id);

@@ -118,6 +118,12 @@ export function stepForward(work: Work, date: string, today: string, now: string
   return { work: updated, log: { workId: work.id, kind: "progress", date, position, issueDate: null } };
 }
 
+/** 記録を保存したとき、見た話数・読んだ巻を進めるか。記録の編集では動かさない（前の周の最終話を直すと、今の周まで完走になっていたため。v1.9.1） */
+export function movesProgress(work: Work, log: Log, isNew: boolean): boolean {
+  const kind = progressKindOf(work);
+  return isNew && log.kind === "progress" && log.position !== null && (kind === "episode" || kind === "volume") && log.position > (work.progress ?? 0);
+}
+
 /** 位置の表示（例：第12話まで／5巻まで／10月12日号まで） */
 export function positionLabel(work: Work): string {
   const kind = progressKindOf(work);

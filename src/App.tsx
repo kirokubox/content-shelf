@@ -16,7 +16,7 @@ import { Icon } from "./Icon";
 import { LogDetail } from "./LogDetail";
 import { LogSheet } from "./LogSheet";
 import { ENABLED_MEDIA_KEY, parseEnabledMedia, toggleMedium, visibleMedia } from "./mediaPrefs";
-import { addCurrentRerun, markNewVolume, progressKindOf, startAgain, stepForward, withAutoStatus } from "./progressLogic";
+import { addCurrentRerun, markNewVolume, movesProgress, progressKindOf, startAgain, stepForward, withAutoStatus } from "./progressLogic";
 import { buyVolumes, reserveVolumes, setPurchaseStage, storeCandidates, volumesText } from "./purchaseLogic";
 import type { Shape } from "./purchaseLogic";
 import { PurchaseView, VolumePickSheet } from "./PurchaseView";
@@ -247,7 +247,7 @@ export default function App() {
       const r = stepForward(work, log.date, today);
       if ("error" in r) { showToast(r.error); return false; }
       saved = await commit({ people: created, works: [r.work], logs: [{ ...log, issueDate: r.log.issueDate }] });
-    } else if (log.kind === "progress" && log.position !== null && (kind === "episode" || kind === "volume") && log.position > (work.progress ?? 0)) {
+    } else if (movesProgress(work, log, isNew)) {
       const now = nowIso();
       const updated = withAutoStatus({ ...work, progress: log.position, status: work.status === "wish" || work.status === "paused" ? "active" : work.status, touchedAt: now, updatedAt: now }, now);
       saved = await commit({ people: created, works: [updated], logs: [log] });
